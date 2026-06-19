@@ -460,6 +460,340 @@ describe('compareHands', () => {
     ]);
     expect(compareHands(nineKicker, eightKicker)).toBeGreaterThan(0);
   });
+
+  // --- 25 additional canonical compareHands assertions ---
+
+  it('pair - second kicker breaks tie when first kicker and pair are equal', () => {
+    // AA KQ2 vs AA KJ2: both have pair of aces, K kicker, second kicker Q vs J
+    const queenSecond = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'),
+      c('K', 'diamonds'), c('Q', 'clubs'), c('2', 'spades'),
+      c('5', 'hearts'), c('6', 'diamonds'),
+    ]);
+    const jackSecond = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'),
+      c('K', 'diamonds'), c('J', 'clubs'), c('2', 'spades'),
+      c('5', 'hearts'), c('6', 'diamonds'),
+    ]);
+    expect(compareHands(queenSecond, jackSecond)).toBeGreaterThan(0);
+  });
+
+  it('pair - third kicker breaks tie when pair and first two kickers equal', () => {
+    // AA KQJ vs AA KQT
+    const jackThird = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'),
+      c('K', 'diamonds'), c('Q', 'clubs'), c('J', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const tenThird = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'),
+      c('K', 'diamonds'), c('Q', 'clubs'), c('T', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(jackThird, tenThird)).toBeGreaterThan(0);
+  });
+
+  it('two pair - second pair breaks tie when top pairs are equal', () => {
+    // AA KK vs AA QQ (same top pair, different second pair)
+    const kingsSecond = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'),
+      c('K', 'diamonds'), c('K', 'clubs'),
+      c('2', 'spades'), c('3', 'hearts'), c('4', 'diamonds'),
+    ]);
+    const queensSecond = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'),
+      c('Q', 'diamonds'), c('Q', 'clubs'),
+      c('2', 'spades'), c('3', 'hearts'), c('4', 'diamonds'),
+    ]);
+    expect(compareHands(kingsSecond, queensSecond)).toBeGreaterThan(0);
+  });
+
+  it('full house - aces full of kings beats aces full of queens', () => {
+    const acesFullKings = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'), c('A', 'diamonds'),
+      c('K', 'spades'), c('K', 'hearts'),
+      c('2', 'clubs'), c('3', 'diamonds'),
+    ]);
+    const acesFullQueens = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'), c('A', 'diamonds'),
+      c('Q', 'spades'), c('Q', 'hearts'),
+      c('2', 'clubs'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(acesFullKings, acesFullQueens)).toBeGreaterThan(0);
+  });
+
+  it('quads - same rank, king kicker beats queen kicker', () => {
+    // Quad aces with K kicker vs quad aces with Q kicker
+    const quadAcesKingKicker = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'), c('A', 'diamonds'), c('A', 'clubs'),
+      c('K', 'spades'), c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const quadAcesQueenKicker = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'), c('A', 'diamonds'), c('A', 'clubs'),
+      c('Q', 'spades'), c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(quadAcesKingKicker, quadAcesQueenKicker)).toBeGreaterThan(0);
+  });
+
+  it('flush - A-high beats K-high regardless of suit', () => {
+    const aceHighFlushHearts = evaluateHand([
+      c('A', 'hearts'), c('Q', 'hearts'), c('T', 'hearts'), c('8', 'hearts'), c('6', 'hearts'),
+      c('K', 'spades'), c('J', 'diamonds'),
+    ]);
+    const kingHighFlushDiamonds = evaluateHand([
+      c('K', 'diamonds'), c('Q', 'diamonds'), c('T', 'diamonds'), c('8', 'diamonds'), c('6', 'diamonds'),
+      c('A', 'spades'), c('J', 'clubs'),
+    ]);
+    expect(compareHands(aceHighFlushHearts, kingHighFlushDiamonds)).toBeGreaterThan(0);
+  });
+
+  it('flush - third card breaks tie when top two match', () => {
+    // AKJ-high flush vs AKT-high flush
+    const flushAKJ = evaluateHand([
+      c('A', 'clubs'), c('K', 'clubs'), c('J', 'clubs'), c('7', 'clubs'), c('4', 'clubs'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const flushAKT = evaluateHand([
+      c('A', 'clubs'), c('K', 'clubs'), c('T', 'clubs'), c('7', 'clubs'), c('4', 'clubs'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(flushAKJ, flushAKT)).toBeGreaterThan(0);
+  });
+
+  it('flush - fifth card breaks tie when first four match', () => {
+    // AKQJ9 vs AKQJ8
+    const flushAKQJ9 = evaluateHand([
+      c('A', 'hearts'), c('K', 'hearts'), c('Q', 'hearts'), c('J', 'hearts'), c('9', 'hearts'),
+      c('2', 'spades'), c('3', 'diamonds'),
+    ]);
+    const flushAKQJ8 = evaluateHand([
+      c('A', 'hearts'), c('K', 'hearts'), c('Q', 'hearts'), c('J', 'hearts'), c('8', 'hearts'),
+      c('2', 'spades'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(flushAKQJ9, flushAKQJ8)).toBeGreaterThan(0);
+  });
+
+  it('identical flush in different suits is a tie', () => {
+    const flushSpades = evaluateHand([
+      c('A', 'spades'), c('K', 'spades'), c('Q', 'spades'), c('J', 'spades'), c('9', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const flushDiamonds = evaluateHand([
+      c('A', 'diamonds'), c('K', 'diamonds'), c('Q', 'diamonds'), c('J', 'diamonds'), c('9', 'diamonds'),
+      c('2', 'hearts'), c('3', 'clubs'),
+    ]);
+    expect(compareHands(flushSpades, flushDiamonds)).toBe(0);
+  });
+
+  it('broadway straight ties against same broadway in different suits', () => {
+    const broadwaySuited1 = evaluateHand([
+      c('A', 'spades'), c('K', 'hearts'), c('Q', 'diamonds'), c('J', 'clubs'), c('T', 'spades'),
+      c('2', 'hearts'), c('4', 'diamonds'),
+    ]);
+    const broadwaySuited2 = evaluateHand([
+      c('A', 'clubs'), c('K', 'diamonds'), c('Q', 'hearts'), c('J', 'spades'), c('T', 'clubs'),
+      c('3', 'diamonds'), c('5', 'hearts'),
+    ]);
+    expect(compareHands(broadwaySuited1, broadwaySuited2)).toBe(0);
+  });
+
+  it('broadway straight beats 9-high straight', () => {
+    const broadway = evaluateHand([
+      c('A', 'spades'), c('K', 'hearts'), c('Q', 'diamonds'), c('J', 'clubs'), c('T', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const nineHigh = evaluateHand([
+      c('9', 'spades'), c('8', 'hearts'), c('7', 'diamonds'), c('6', 'clubs'), c('5', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(broadway, nineHigh)).toBeGreaterThan(0);
+  });
+
+  it('wheel straight (A-2-3-4-5) beats no straight', () => {
+    const wheel = evaluateHand([
+      c('A', 'spades'), c('2', 'hearts'), c('3', 'diamonds'),
+      c('4', 'clubs'), c('5', 'spades'),
+      c('K', 'hearts'), c('Q', 'diamonds'),
+    ]);
+    const trips = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'),
+      c('A', 'clubs'), c('Q', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(wheel, trips)).toBeGreaterThan(0);
+  });
+
+  it('6-high straight beats wheel (A-2-3-4-5)', () => {
+    const sixHigh = evaluateHand([
+      c('2', 'spades'), c('3', 'hearts'), c('4', 'diamonds'),
+      c('5', 'clubs'), c('6', 'spades'),
+      c('K', 'hearts'), c('Q', 'diamonds'),
+    ]);
+    const wheel = evaluateHand([
+      c('A', 'spades'), c('2', 'hearts'), c('3', 'diamonds'),
+      c('4', 'clubs'), c('5', 'spades'),
+      c('K', 'hearts'), c('Q', 'diamonds'),
+    ]);
+    expect(compareHands(sixHigh, wheel)).toBeGreaterThan(0);
+  });
+
+  it('trips - kicker breaks tie when set is equal', () => {
+    // Three kings with A kicker vs three kings with Q kicker
+    const tripsKingsAce = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'),
+      c('A', 'clubs'), c('2', 'spades'),
+      c('3', 'hearts'), c('4', 'diamonds'),
+    ]);
+    const tripsKingsQueen = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'),
+      c('Q', 'clubs'), c('2', 'spades'),
+      c('3', 'hearts'), c('4', 'diamonds'),
+    ]);
+    expect(compareHands(tripsKingsAce, tripsKingsQueen)).toBeGreaterThan(0);
+  });
+
+  it('trips - second kicker breaks tie when first kicker equal', () => {
+    // Three kings with A J kickers vs three kings with A T kickers
+    const tripsKingsAJ = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'),
+      c('A', 'clubs'), c('J', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const tripsKingsAT = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'),
+      c('A', 'clubs'), c('T', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(tripsKingsAJ, tripsKingsAT)).toBeGreaterThan(0);
+  });
+
+  it('quads beats full house of higher rank cards', () => {
+    // Pair of 2s in quads still beats aces full of kings
+    const quadTwos = evaluateHand([
+      c('2', 'spades'), c('2', 'hearts'), c('2', 'diamonds'), c('2', 'clubs'),
+      c('3', 'spades'), c('4', 'hearts'), c('5', 'diamonds'),
+    ]);
+    const acesFullKings = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'), c('A', 'diamonds'),
+      c('K', 'spades'), c('K', 'hearts'),
+      c('2', 'clubs'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(quadTwos, acesFullKings)).toBeGreaterThan(0);
+  });
+
+  it('higher straight flush wins (K-high vs Q-high)', () => {
+    const kingSF = evaluateHand([
+      c('K', 'hearts'), c('Q', 'hearts'), c('J', 'hearts'), c('T', 'hearts'), c('9', 'hearts'),
+      c('A', 'spades'), c('2', 'diamonds'),
+    ]);
+    const queenSF = evaluateHand([
+      c('Q', 'clubs'), c('J', 'clubs'), c('T', 'clubs'), c('9', 'clubs'), c('8', 'clubs'),
+      c('A', 'spades'), c('2', 'diamonds'),
+    ]);
+    expect(compareHands(kingSF, queenSF)).toBeGreaterThan(0);
+  });
+
+  it('straight flush beats quads of highest rank', () => {
+    const lowSF = evaluateHand([
+      c('5', 'clubs'), c('4', 'clubs'), c('3', 'clubs'), c('2', 'clubs'), c('A', 'clubs'),
+      c('K', 'spades'), c('Q', 'hearts'),
+    ]);
+    const quadAces = evaluateHand([
+      c('A', 'spades'), c('A', 'hearts'), c('A', 'diamonds'), c('A', 'clubs'),
+      c('K', 'spades'), c('Q', 'hearts'), c('J', 'diamonds'),
+    ]);
+    expect(compareHands(lowSF, quadAces)).toBeGreaterThan(0);
+  });
+
+  it('high card - second card breaks tie when top card equal', () => {
+    // A Q J 9 7 vs A J T 9 7
+    const aceQueenHigh = evaluateHand([
+      c('A', 'spades'), c('Q', 'hearts'), c('J', 'diamonds'), c('9', 'clubs'), c('7', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const aceJackHigh = evaluateHand([
+      c('A', 'spades'), c('J', 'hearts'), c('T', 'diamonds'), c('9', 'clubs'), c('7', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(aceQueenHigh, aceJackHigh)).toBeGreaterThan(0);
+  });
+
+  it('high card - identical ranks in different suits is a tie', () => {
+    const highCardA = evaluateHand([
+      c('A', 'spades'), c('K', 'hearts'), c('Q', 'diamonds'), c('J', 'clubs'), c('9', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const highCardB = evaluateHand([
+      c('A', 'hearts'), c('K', 'diamonds'), c('Q', 'clubs'), c('J', 'spades'), c('9', 'hearts'),
+      c('4', 'diamonds'), c('5', 'clubs'),
+    ]);
+    expect(compareHands(highCardA, highCardB)).toBe(0);
+  });
+
+  it('full house beats flush of any rank', () => {
+    const lowestFH = evaluateHand([
+      c('2', 'spades'), c('2', 'hearts'), c('2', 'diamonds'),
+      c('3', 'spades'), c('3', 'hearts'),
+      c('K', 'clubs'), c('A', 'diamonds'),
+    ]);
+    const bestFlush = evaluateHand([
+      c('A', 'clubs'), c('K', 'clubs'), c('Q', 'clubs'), c('J', 'clubs'), c('9', 'clubs'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(lowestFH, bestFlush)).toBeGreaterThan(0);
+  });
+
+  it('identical wheel straights in different suits is a tie', () => {
+    const wheelA = evaluateHand([
+      c('A', 'spades'), c('2', 'hearts'), c('3', 'diamonds'), c('4', 'clubs'), c('5', 'spades'),
+      c('K', 'hearts'), c('Q', 'diamonds'),
+    ]);
+    const wheelB = evaluateHand([
+      c('A', 'hearts'), c('2', 'diamonds'), c('3', 'clubs'), c('4', 'spades'), c('5', 'hearts'),
+      c('K', 'diamonds'), c('Q', 'clubs'),
+    ]);
+    expect(compareHands(wheelA, wheelB)).toBe(0);
+  });
+
+  it('pair of kings beats pair of queens', () => {
+    const kingPair = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'),
+      c('A', 'diamonds'), c('Q', 'clubs'), c('J', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const queenPair = evaluateHand([
+      c('Q', 'spades'), c('Q', 'hearts'),
+      c('A', 'diamonds'), c('K', 'clubs'), c('J', 'spades'),
+      c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(kingPair, queenPair)).toBeGreaterThan(0);
+  });
+
+  it('kings full of aces beats kings full of queens', () => {
+    const kingsFullAces = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'),
+      c('A', 'spades'), c('A', 'hearts'),
+      c('2', 'clubs'), c('3', 'diamonds'),
+    ]);
+    const kingsFullQueens = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'),
+      c('Q', 'spades'), c('Q', 'hearts'),
+      c('2', 'clubs'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(kingsFullAces, kingsFullQueens)).toBeGreaterThan(0);
+  });
+
+  it('quad kings with ace kicker beats quad queens with ace kicker', () => {
+    const quadKings = evaluateHand([
+      c('K', 'spades'), c('K', 'hearts'), c('K', 'diamonds'), c('K', 'clubs'),
+      c('A', 'spades'), c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    const quadQueens = evaluateHand([
+      c('Q', 'spades'), c('Q', 'hearts'), c('Q', 'diamonds'), c('Q', 'clubs'),
+      c('A', 'spades'), c('2', 'hearts'), c('3', 'diamonds'),
+    ]);
+    expect(compareHands(quadKings, quadQueens)).toBeGreaterThan(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
