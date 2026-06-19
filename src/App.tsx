@@ -1,122 +1,278 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { useState } from 'react';
+import { useGameState } from './hooks/useGameState.js';
+import { Table } from './components/Table.js';
+import { EquityPanel } from './components/EquityPanel.js';
+import { ActionLog } from './components/ActionLog.js';
+import { ActionInput } from './components/ActionInput.js';
+import { SetupPanel } from './components/SetupPanel.js';
+import { PlaybackControls } from './components/PlaybackControls.js';
+import { ShowdownDisplay } from './components/ShowdownDisplay.js';
+import type { Card } from './engine/types.js';
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const {
+    gameState,
+    mode,
+    config,
+    winners,
+    setConfig,
+    dealRandom,
+    resetHand,
+    applyPlayerAction,
+    advanceToNextStreet,
+    overrideCommunityCard,
+    legalActions,
+  } = useGameState();
+
+  const [showSetup, setShowSetup] = useState(true);
+
+  function getAllAssignedCards(): Card[] {
+    if (!gameState) return [];
+    const cards: Card[] = [];
+    for (const p of gameState.players) {
+      cards.push(p.holeCards[0].card, p.holeCards[1].card);
+    }
+    for (const cs of gameState.communityCards) {
+      if (cs.visible) cards.push(cs.card);
+    }
+    return cards;
+  }
+
+  function getPlayerLabels(): Record<number, string> {
+    if (!gameState) return {};
+    const labels: Record<number, string> = {};
+    for (const p of gameState.players) {
+      labels[p.seatIndex] = p.isHero ? 'Hero' : `Seat ${p.seatIndex + 1} (${p.positionLabel})`;
+    }
+    return labels;
+  }
+
+  const playerLabels = getPlayerLabels();
+  const allAssignedCards = getAllAssignedCards();
+
+  const foldedSeats = new Set(
+    gameState?.players.filter(p => p.folded).map(p => p.seatIndex) ?? []
+  );
+
+  const canStep = gameState !== null && gameState.actingPlayerIndex === null && mode === 'playing';
+  const isActing = gameState !== null && gameState.actingPlayerIndex !== null;
+
+  function handleCommunityCardChange(index: number, card: Card) {
+    overrideCommunityCard(index, card);
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div
+      style={{
+        minWidth: 1280,
+        minHeight: '100vh',
+        background: '#0a0a12',
+        color: '#fff',
+        fontFamily: "'Segoe UI', system-ui, sans-serif",
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {/* Top bar */}
+      <div
+        style={{
+          background: '#0e0e1a',
+          borderBottom: '1px solid #2a2a3e',
+          padding: '8px 16px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 16,
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ fontWeight: 'bold', fontSize: 16, color: '#f0c040' }}>
+          Texas Hold'em Simulator
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
+
+        <div style={{ flex: 1 }} />
+
+        {gameState && (
+          <PlaybackControls
+            canStep={canStep}
+            onStep={advanceToNextStreet}
+          />
+        )}
+
         <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+          onClick={() => setShowSetup(v => !v)}
+          style={{
+            padding: '6px 14px',
+            background: showSetup ? '#4a6fa5' : '#1e1e2e',
+            border: '1px solid #4a6fa5',
+            borderRadius: 6,
+            color: '#fff',
+            cursor: 'pointer',
+            fontSize: 13,
+          }}
         >
-          Count is {count}
+          Setup
         </button>
-      </section>
+      </div>
 
-      <div className="ticks"></div>
+      {/* Main content */}
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          gap: 0,
+          overflow: 'hidden',
+        }}
+      >
+        {/* Left: table + action input */}
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            padding: 16,
+            gap: 12,
+            minWidth: 0,
+          }}
+        >
+          {!gameState && (
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexDirection: 'column',
+                gap: 16,
+                color: '#555',
+              }}
+            >
+              <div style={{ fontSize: 24 }}>Texas Hold'em Simulator</div>
+              <div style={{ fontSize: 14 }}>
+                Open Setup panel and click "Deal Random Hand" to begin.
+              </div>
+              <button
+                onClick={() => {
+                  setShowSetup(true);
+                  dealRandom();
+                }}
+                style={{
+                  padding: '10px 24px',
+                  background: '#1a5c2a',
+                  border: '1px solid #2a8c3a',
+                  borderRadius: 8,
+                  color: '#fff',
+                  cursor: 'pointer',
+                  fontSize: 15,
+                  fontWeight: 'bold',
+                }}
+              >
+                Deal Random Hand
+              </button>
+            </div>
+          )}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+          {gameState && (
+            <>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Table
+                  gameState={gameState}
+                  allAssignedCards={allAssignedCards}
+                  onCommunityCardChange={handleCommunityCardChange}
+                />
+              </div>
+
+              {mode === 'showdown' && (
+                <ShowdownDisplay
+                  winners={winners}
+                  playerLabels={playerLabels}
+                  onReset={resetHand}
+                />
+              )}
+
+              {mode === 'playing' && isActing && (
+                <ActionInput
+                  gameState={gameState}
+                  legalActions={legalActions}
+                  onAction={applyPlayerAction}
+                />
+              )}
+
+              {mode === 'playing' && !isActing && (
+                <div
+                  style={{
+                    background: '#12121e',
+                    border: '1px solid #2a2a3e',
+                    borderRadius: 8,
+                    padding: 12,
+                    color: '#888',
+                    fontSize: 13,
+                    textAlign: 'center',
+                  }}
+                >
+                  Betting round complete. Click <strong style={{ color: '#fff' }}>Step</strong> to advance to the next street.
+                </div>
+              )}
+            </>
+          )}
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+        {/* Right panel: equity + action log */}
+        <div
+          style={{
+            width: 280,
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            padding: 12,
+            borderLeft: '1px solid #2a2a3e',
+            overflowY: 'auto',
+          }}
+        >
+          {gameState && (
+            <>
+              <EquityPanel
+                players={gameState.players}
+                foldedSeats={foldedSeats}
+              />
+              <div style={{ flex: 1, minHeight: 200 }}>
+                <ActionLog
+                  entries={gameState.actionLog}
+                  playerLabels={playerLabels}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Setup panel drawer */}
+      {showSetup && (
+        <SetupPanel
+          config={config}
+          onConfigChange={setConfig}
+          onDealRandom={() => {
+            dealRandom();
+            setShowSetup(false);
+          }}
+          onResetHand={() => {
+            resetHand();
+          }}
+          onClose={() => setShowSetup(false)}
+        />
+      )}
+
+      <style>{`
+        @keyframes pulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.4; }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 0; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0a0a12; }
+        ::-webkit-scrollbar-thumb { background: #2a2a3e; border-radius: 3px; }
+      `}</style>
+    </div>
+  );
 }
-
-export default App
