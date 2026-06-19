@@ -241,3 +241,7 @@ End-to-end validation of the complete product against all Non-Functional Require
 | 4 | Simulation Styles + Playback | 4 player styles, auto-run, speed control | UC-3, UC-4 (full auto-simulation) |
 | 5 | Branching + Session Storage | Per-line card state, branch controller, session persistence | UC-2 (explore alternative line) |
 | 6 | Integration + Polish | Full NFR validation, cross-browser | Release-ready v1 |
+
+---
+
+> **[Dev]** All open questions resolved as of 2026-06-19. Plan is signed off. Ready to begin Phase 1.
