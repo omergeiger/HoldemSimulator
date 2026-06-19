@@ -105,7 +105,11 @@ LOOP COORDINATOR (main session)
 
 **All inter-agent communication is through disk:** Dev writes a summary; QA reads it. QA writes a failure report; the fix dev agent reads it. Nothing is passed through the coordinator's context window. If any agent is interrupted, the coordinator re-reads the last written report from disk to determine where to resume.
 
-**Note - coordinator model:** This skill differs from earlier pipeline skills (`/prd-sa`, `/implementation-sa`, `/implementation-dev`) where the main session is an active actor in the dialogue (PM or SA). Here the main session is a pure coordinator - it spawns agents, reads reports, and updates markers, but does not implement, review, or respond to content. The two active actors are Dev and QA (both subagents). Human escalation exists but only at the fix loop boundary (after 3 failed cycles), not at every annotation as in the review-loop skills.
+**Note - coordinator model:** This skill differs structurally from the review-loop skills (`/prd-sa`, `/implementation-sa`, `/implementation-dev`). In those skills one actor is stable across all rounds and lives in the main session; only the cycling critic is a fresh subagent. That model works because the stable actor participates in every round in the same role.
+
+In dev-qa, neither actor can be stable. The fix loop is the reason: the fix Dev agent must be as context-free as the original Dev agent - if it ran in the main session it would inherit the original implementation reasoning and rationalize the same choices. The re-QA agent must be equally fresh - a QA that remembers its prior findings would satisfice rather than re-examine the full suite. Full isolation for both actors across every cycle (including fix iterations) requires both to be subagents.
+
+The coordinator model also fits the escalation structure. In review-loop skills the main session actor needs a live human channel for individual annotation decisions - escalation is conversational and per-annotation. In dev-qa escalation is episodic (only at fix loop exhaustion) and mechanical. A passive coordinator can handle it without being a participant in the dialogue.
 
 ---
 
