@@ -84,7 +84,7 @@ LOOP COORDINATOR (main session)
   |
   |-- If QA passes: marks phase COMPLETE, moves to next phase
   |
-  |-- If QA fails (repeats until pass):
+  |-- If QA fails (up to 3 fix cycles, then escalates to human):
   |     Spawns DEV AGENT (fresh)
   |       Receives: failing pass criteria + QA failure report (from disk)
   |                 (reads code from disk directly - no prior dev context)
@@ -94,11 +94,18 @@ LOOP COORDINATOR (main session)
   |       Receives: full test framework + fix summary (from disk)
   |       Writes to disk: updated QA report
   |       Commits + pushes: updated QA report
+  |
+  |-- If C > 3 and QA still fails: ESCALATE TO HUMAN USER
+  |       Surface: which criteria still fail, how many cycles tried
+  |       Human decides: continue / modify plan / skip criterion / abort
+  |       Record decision in phase-<N>-escalation-<C>.md, commit + push
 ```
 
 **What the coordinator holds:** Only the phase marker state and file paths. It never holds code, test output, or implementation reasoning in its own context.
 
 **All inter-agent communication is through disk:** Dev writes a summary; QA reads it. QA writes a failure report; the fix dev agent reads it. Nothing is passed through the coordinator's context window. If any agent is interrupted, the coordinator re-reads the last written report from disk to determine where to resume.
+
+**Note - coordinator model:** This skill differs from earlier pipeline skills (`/prd-sa`, `/implementation-sa`, `/implementation-dev`) where the main session is an active actor in the dialogue (PM or SA). Here the main session is a pure coordinator - it spawns agents, reads reports, and updates markers, but does not implement, review, or respond to content. The two active actors are Dev and QA (both subagents). Human escalation exists but only at the fix loop boundary (after 3 failed cycles), not at every annotation as in the review-loop skills.
 
 ---
 

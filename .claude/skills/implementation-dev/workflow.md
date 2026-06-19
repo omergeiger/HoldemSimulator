@@ -30,11 +30,11 @@ This skill takes a signed-off implementation plan (status `COMPLETE`) and verifi
   |        YES                    NO
   |         |                      |
   |    SA updates plan        SA escalates to user
-  |    adds [SA] response     incorporates decision
+  |    adds [SA-Dev] response  incorporates decision
   |         |                      |
   |         └──────────┬───────────┘
   |                    |
-  |          All annotations have [SA] responses?
+  |          All annotations have [SA-Dev] responses?
   |          /                              \
   |        NO                              YES
   |         |                               |

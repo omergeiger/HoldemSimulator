@@ -65,7 +65,7 @@ Annotation rules:
 - Add annotations inline in IMPLEMENTATION_PLAN.md using the tag [Dev-<N>-<seq>] where N is the round number and seq is a sequential number within this round.
 - Place each annotation immediately after the relevant phase, deliverable, or test criterion.
 - Format: `> **[Dev-<N>-<seq>]** <your question or gap>`
-- Do not re-raise any item that already has an [SA] response. Those are resolved.
+- Do not re-raise any item that already has an [SA-Dev] response. Those are resolved.
 - Look specifically for:
   - Missing technical decisions (data types, library choices, algorithms, APIs)
   - Ambiguous deliverables that could be implemented in more than one way
@@ -99,19 +99,19 @@ Check for `[Dev-<N>-CLEAR]`:
 
 ### Step 3 - SA Response Turn
 
-For each `[Dev-<N>-<seq>]` annotation in IMPLEMENTATION_PLAN.md that does not yet have an `[SA]` response, in order:
+For each `[Dev-<N>-<seq>]` annotation in IMPLEMENTATION_PLAN.md that does not yet have an `[SA-Dev]` response, in order:
 
 **A. SA can resolve it:**
 - Update the plan text if the annotation reveals a genuine gap (add detail, specify a data type, tighten a deliverable, make a dependency explicit).
 - Add response immediately after the Dev annotation:
-  `> **[SA]** <explanation, or pointer to where in the plan or PRD this is addressed>`
+  `> **[SA-Dev]** <explanation, or pointer to where in the plan or PRD this is addressed>`
 - Do not remove the Dev annotation.
 
 **B. SA must escalate to user:**
 - Present the Dev annotation to the user clearly.
 - State your read of the options, if any.
 - Incorporate the user's decision into the plan.
-- Add the [SA] response recording the decision.
+- Add the [SA-Dev] response recording the decision.
 
 After all annotations in this round have [SA] responses:
 1. Update `**Last Updated:**` and `**Version:**` in the IMPLEMENTATION_PLAN.md header.
@@ -138,6 +138,6 @@ Notify the user: "The developer found no new concerns in round <N>. The implemen
 |---|---|
 | `[Dev-<N>-<seq>]` | Dev question or gap raised in round N, item seq |
 | `[Dev-<N>-CLEAR]` | Dev found no new concerns in round N |
-| `[SA]` | SA response to the preceding Dev annotation |
+| `[SA-Dev]` | SA response to the preceding Dev annotation (distinct from `[SA]` tags left by `/implementation-sa`) |
 
 All annotations live inline in IMPLEMENTATION_PLAN.md. No separate files are created.

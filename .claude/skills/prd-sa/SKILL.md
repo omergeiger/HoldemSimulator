@@ -35,8 +35,8 @@ Read the status marker before doing anything:
 
 | Status on disk | Resume from |
 |---|---|
-| `SA-REVIEW-<N>`, no SA annotations present for round N | Spawn SA subagent for round N |
-| `SA-REVIEW-<N>`, SA annotations present | Status should have been updated to `PM-RESPONSE-<N>` post-commit - set it now, then go to PM response step |
+| `SA-REVIEW-<N>`, no `[SA-<N>-` tags in body | Spawn SA subagent for round N (requires reading body, not just header) |
+| `SA-REVIEW-<N>`, `[SA-<N>-` tags present in body | SA has committed but PM has not yet responded - set status to `PM-RESPONSE-<N>`, commit + push, then go to PM response step |
 | `PM-RESPONSE-<N>` | Re-read PRD.md; continue PM response turn |
 | `COMPLETE` | Loop has ended - nothing to do |
 

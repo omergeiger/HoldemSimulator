@@ -38,7 +38,7 @@ Repeat until all phases in the implementation plan are marked COMPLETE:
 
 ### Step 1 - Spawn Dev Agent
 
-Spawn a fresh agent. Update the phase marker to `[IN PROGRESS]`.
+Update the phase marker to `[IN PROGRESS]` in the implementation plan. Commit + push with message `Phase <N>: dev in progress`. Spawn a fresh agent.
 
 ```
 You are the Dev agent for Phase <N> - <phase name>.
@@ -76,7 +76,7 @@ Your job ends after the push. Do not run tests. Do not attempt QA.
 
 ### Step 2 - Spawn QA Agent
 
-Spawn a fresh agent. Update the phase marker to `[QA]`.
+Update the phase marker to `[QA]` in the implementation plan. Commit + push with message `Phase <N>: QA in progress`. Spawn a fresh agent.
 
 ```
 You are the QA agent for Phase <N> - <phase name>.
@@ -116,14 +116,14 @@ Your job ends after the push. Do not fix failures. Do not suggest fixes.
 
 Read `phase-<N>-qa-report.md` from disk.
 
-- **PASS:** mark the phase `[COMPLETE]` in the implementation plan. Phase cycle ends.
+- **PASS:** mark the phase `[COMPLETE]` in the implementation plan. Commit + push with message `Phase <N>: COMPLETE`. Phase cycle ends.
 - **FAIL:** enter the Fix Loop.
 
 ---
 
 ## Fix Loop
 
-Track fix cycle count starting at C=1. Repeat until QA passes.
+Track fix cycle count starting at C=1. If C exceeds 3 without a PASS, stop and escalate to the human user (see Escalation below).
 
 **Spawn fix Dev Agent:**
 
@@ -156,7 +156,23 @@ Your job ends after the push. Do not run tests. Do not attempt QA.
 
 **Spawn QA Agent** using the same prompt as Step 2.
 
-Read QA report. If PASS: mark `[COMPLETE]`, end phase cycle. If FAIL: increment C, repeat.
+Read QA report. If PASS: mark `[COMPLETE]` in the implementation plan. Commit + push with message `Phase <N>: COMPLETE`. End phase cycle. If FAIL: increment C. If C > 3: escalate. Otherwise repeat.
+
+---
+
+## Escalation
+
+If the fix loop has run 3 cycles without a PASS, stop and present the situation to the human user:
+
+1. Show which phase and which pass criteria are still failing (from the most recent QA report).
+2. State how many fix cycles have been attempted.
+3. Ask the human how to proceed. Options include:
+   - **Continue fixing** - authorize more fix cycles (specify how many).
+   - **Modify the plan** - the failing criterion may be too strict or based on a design gap; return to the implementation plan to revise.
+   - **Skip the criterion** - mark it explicitly as a known deviation, document it, and proceed.
+   - **Abort the phase** - stop work on this phase entirely.
+
+Record the human's decision in a `phase-<N>-escalation-<C>.md` file. Commit + push. Then act on the decision.
 
 ---
 
@@ -168,5 +184,7 @@ If interrupted, read the disk to determine where to resume:
 |---|---|
 | No `phase-<N>-dev-report.md` | Step 1 - Dev agent from scratch |
 | Dev report exists, no QA report | Step 2 - QA agent |
-| QA report exists, outcome FAIL | Fix Loop - C = highest existing fix report number + 1 |
+| QA report exists, outcome FAIL, C ≤ 3 | Fix Loop - C = highest existing fix report number + 1 |
+| QA report exists, outcome FAIL, C > 3 | Escalation - present situation to human user |
+| `phase-<N>-escalation-<C>.md` exists | Act on the recorded human decision |
 | QA report exists, outcome PASS | Mark COMPLETE, advance to next phase |
