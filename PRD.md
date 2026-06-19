@@ -193,7 +193,7 @@ The user generates a random situation and runs the full hand automatically. All 
 
 ### 10.2 Visual Design Principles
 - Clean, information-dense, professional - not casual or gamified
-- Active players' hole cards are shown face-up at all times (analysis tool, not a game); folded players' cards are hidden by default with a visible peek affordance on their seat
+- The hero's hole cards are shown face-up at all times; all other players' cards (active or folded) are hidden by default with a visible peek affordance on each seat (Section 6.3, FR-3.5)
 - Clear differentiation between the current line and a branched line (e.g., different color coding in action log)
 - Equity shown as both percentage bar and numeric value
 - Community cards and hole cards use standard card face design (suit + rank)
@@ -323,4 +323,4 @@ FR-6.2 states that "changing a visible community card resets action state for st
 
 ---
 
-*PRD version 1.6 - 2026-06-19*
+*PRD version 1.7 - 2026-06-19*
