@@ -12,6 +12,8 @@
 - High-risk technical items (hand evaluator performance, equity engine accuracy) are de-risked in Phase 1 and validated in Phase 3 before UI work depends on them.
 - The equity engine, simulation styles, branching, and session storage each layer on top of the working UI rather than being prerequisites to seeing it.
 
+> **[Dev]** **Tech stack is not specified anywhere and is a blocker for Phase 1.** I need the following before writing a single file: (a) UI framework - React, Vue, Svelte, or vanilla TypeScript? (b) Build tool - Vite, Webpack, esbuild? (c) Package manager - npm, pnpm, yarn? (d) Unit/integration test framework - Vitest, Jest? The choice of UI framework affects Phase 2 component architecture, the Web Worker integration pattern in Phase 3, and session storage hook placement in Phase 5. Please resolve before implementation begins.
+
 ---
 
 ## Phase 1 - Poker Engine Core
@@ -24,10 +26,16 @@ Build the complete, rules-correct NLHE game engine as a pure TypeScript module w
 - **Card state model:** Cards are either `visible` (reached and revealed in the current game flow) or `hidden` (assigned but not yet reached). All cards always have an assigned value. On any card override, the engine re-validates all hidden cards against the new assignment and re-randomizes only those that conflict (Section 6.4).
 - **Deck module:** Standard 52-card deck, shuffle, deal. Supports dealing with fixed cards excluded (for explicitly-set cards and dealt community cards).
 - **Action validator:** Given current game state, return the set of legal actions and their valid ranges (min/max bet/raise per NLHE rules). This is the single source of truth for both the manual action UI and the simulation engine.
+
+  > **[Dev]** One NLHE edge case must be explicitly resolved before I implement this: when a player goes all-in for an amount less than the minimum raise, standard NLHE rules state this does NOT reopen action for players who have already called the current bet - only the last aggressor can re-raise. However, some rooms treat it differently. Does this simulator follow standard WFP/TDA rules on this? If yes, the action validator logic is more complex (must track "who is allowed to re-raise" separately from "can the action validator offer a raise option"). Please confirm the exact ruling.
 - **Game state machine:** State transitions for all streets (preflop -> flop -> turn -> river -> showdown), including blind posting, betting order, street advancement, and end-of-hand detection.
 - **Community card reset logic (FR-6.2):** When a visible community card on street X is changed, the engine deletes all action log entries for street X and all subsequent streets (including their attached equity snapshots), and resets game state to the start of street X's betting round.
 - **Side pot calculator:** Isolated module. Given players and their all-in amounts, return the correct set of side pots and eligible players. (SA-4: isolated and independently testable.)
+
+  > **[Dev]** The return type is not defined. I need a TypeScript type for the output before I can build this module or the showdown resolver that depends on it. My proposed type: `{ pots: Array<{ amount: number; eligibleSeats: number[] }> }` where the first entry is the main pot. Please confirm, or provide the canonical type. Also: does the main pot get a separate type field or is it just the first element of the array?
 - **Hand evaluator:** 7-card hand strength evaluator using a pre-computed lookup table. Built here - not deferred - to de-risk NFR-1 per SA-6.
+
+  > **[Dev]** "Pre-computed lookup table" needs scoping. Two viable options: (a) import a vetted npm library (e.g., `pokersolver` or similar), which is faster to ship but adds a dependency; (b) generate the lookup table from scratch at build time, which is dependency-free but ~2-4 weeks of additional work and increases bundle size by ~5-10MB. For a browser target (NFR-6), bundle size matters. Please specify: build from scratch or use a library? If a library, is there a preferred one, or should I evaluate and choose?
 - **Showdown resolver:** Determine winner(s) per pot (main and side), apply kicker resolution, handle split pots, award chips.
 
 ### Test Evaluation Framework
@@ -36,6 +44,8 @@ Build the complete, rules-correct NLHE game engine as a pure TypeScript module w
 - **Unit: Community card reset** - Script a hand to the river with 10 actions. Change the flop card (street 2). Verify: all action log entries from the flop onward are deleted; all equity snapshots on those entries are deleted; game state is at start of flop betting; preflop entries are preserved.
 - **Unit: Side pot calculator** - Minimum 15 test cases: no all-ins, single all-in, multiple all-ins at different stack sizes, all-in with more callers than stack covers.
 - **Unit: Hand evaluator** - Verify all hand rank categories with canonical examples. Verify kicker resolution. Cross-check ~1,000 random 7-card hands against a known-correct reference evaluator.
+
+  > **[Dev]** "Known-correct reference evaluator" is not specified. I cannot pick this arbitrarily - if I cross-check against a buggy reference I get false confidence. Options: (a) a well-known npm library, (b) a brute-force evaluator I write in parallel for test-only use, (c) a pre-generated golden dataset from an authoritative source. Please specify which reference to use. This also ties back to the hand evaluator library question above - if we import a library, that library IS the reference and the test strategy changes.
 - **Unit: Showdown resolver** - Verify pot award for: single winner, split pot (tie), multi-way split, side pot with folded-but-all-in player, side pot with only one eligible player.
 - **Integration: Full hand** - Run 50 scripted hands from deal to showdown with pre-set cards and actions. Verify final stacks balance (sum of final stacks == sum of initial stacks) for every hand.
 - **Pass criteria:** All unit tests pass. All 50 integration hands balance. Card reset test passes for all 3 street positions tested.
@@ -50,10 +60,14 @@ Build the complete interactive UI wired to the Phase 1 engine. At phase end, a u
 ### Deliverables
 - **Table layout:** Fixed desktop layout (min 1280px). Poker table centered. Player seats arranged around it with: seat number, position label (BTN/SB/BB/UTG etc.), stack size, current action indicator, hero badge on the hero seat.
 - **Hero seat display:** Hero's hole cards always shown face-up. All other players' hole cards shown face-down by default. Peek affordance (hover/click) on any non-hero seat reveals that player's pre-assigned cards visually; peek is cosmetic and does not affect any calculation (FR-3.5).
+
+  > **[Dev]** PRD Section 10.2 states "Active players' hole cards are shown face-up at all times (analysis tool, not a game)" - but this directly contradicts FR-3.5 and Section 6.3 which say non-hero cards are face-down by default. The implementation plan follows 6.3/FR-3.5 (face-down), which I believe is correct. Flagging this so the SA can confirm the plan is authoritative and Section 10.2 has a typo/ambiguity, so I do not get a surprise requirement change during Phase 2 review.
 - **Community cards area:** Five card slots. Cards shown face-up when dealt (visible). Undealt slots shown as empty placeholders. Clicking any community card slot (dealt or undealt) opens a card picker to set or change that card. For a visible card, the engine's community card reset logic fires automatically on confirmation.
 - **Equity panel:** Displays per-player equity rows with a bar and numeric percentage field. Shows "—" (stub) for all players until Phase 3 connects the equity engine. Shows "historical" label on folded player rows. Loading indicator placeholder present.
 - **Action log panel:** Scrollable chronological list of all actions. Each entry shows: player, action type, amount, pot after action. Fold entries show the equity stub value. No branch interaction yet (added in Phase 5).
 - **Action input panel:** Active during step-by-step mode for the current acting player. Contains: Fold / Check / Call buttons (enabled/disabled per action validator). Bet/Raise section with free-text amount input, preset buttons (1/2 pot, 2/3 pot, pot, all-in), and amount slider. All inputs validate against the action validator's legal range. "Simulate (Random)" button - triggers a randomly chosen legal action as a placeholder until Phase 4 delivers the full simulation engine.
+
+  > **[Dev]** Two sub-issues on this panel: (1) **Pot preset formula not defined.** For a bet, "pot" = current pot. For a raise, "pot-sized raise" in standard poker = pot + opponent's bet + your call amount (so total invested after the raise equals the pot). I will implement the standard formula unless told otherwise - please confirm or override. (2) **Card picker UX not specified.** Phase 2 says community card slots "open a card picker" but no design is provided - is this a modal, an inline dropdown, a grid of 52 cards? I need a decision before building the component. I will propose a suit-filter + rank-grid picker unless SA/PM specifies otherwise.
 - **Setup panel (drawer/sidebar):** Accessible from the main view at any time. Contains:
   - Player count selector (2-9, FR-1.1)
   - Per-player stack size inputs with "uniform stacks" toggle (FR-1.2)
@@ -86,8 +100,12 @@ Implement Monte Carlo equity calculation running in a Web Worker and connect it 
 ### Deliverables
 - **Monte Carlo engine:** Takes as known inputs: (a) hero's hole cards, (b) hole cards where `explicitlySet = true`, (c) dealt community cards. All other players' hole cards are sampled fresh in each run (deal 2 cards per unknown seat from the remaining deck). Undealt community cards are also sampled. Accumulates win/tie counts per active player across N runs. Does not use pre-assigned hidden hole card values as equity inputs (per FR-4.1).
 - **Web Worker wrapper:** Message-passing interface. Main thread sends `{ gameState, sampleCount }`. Worker returns `{ equityPerPlayer: Record<seatIndex, number> }` on completion. Cancels in-flight calculations when a new request arrives.
+
+  > **[Dev]** The cancellation strategy must be decided before I write the worker. Two options: (a) `worker.terminate()` + `new Worker()` on each new request - simple but has ~2-5ms worker startup cost per calculation, which fires on every street boundary and betting round end; (b) pass an incrementing `requestId` to the worker and silently discard stale responses on return - zero overhead but stale calculations still run to completion inside the worker, wasting CPU. Option (b) is fine if NFR-4 is satisfied; option (a) is necessary only if we want to truly abort work. Recommend (b); please confirm or override.
 - **Configurable sample count:** Default 10,000; accepts override per FR-4.6. Passed with each request.
 - **Equity trigger integration:** Main thread triggers equity recalculation at the start of each street (after community cards are dealt) and at the conclusion of each betting round (FR-4.3). Also triggered on manual recalculate button press (FR-4.4).
+
+  > **[Dev]** "Start of each street" and "conclusion of each betting round" will double-trigger at every street transition - the previous round's betting concludes, which triggers calculation #1, then immediately the street advances and deals the community card, triggering calculation #2. Are both intended, or should the street-start trigger replace the round-conclusion trigger at those transition moments? If both are intended, the second request will cancel the first via the worker wrapper, which is fine functionally but wastes CPU. Please confirm whether one trigger per street transition is sufficient, or if both are explicitly required.
 - **Equity snapshot capture:** At the moment a fold action is applied, the engine captures the current equity result (the most recently completed calculation) into the action log entry's `equitySnapshot` field. If no calculation has completed yet, the snapshot is marked as unavailable. (Per FR-4.7 and SA-3.)
 - **UI connection:** Equity panel replaces the "—" stub with live values. Loading indicator shown during calculation. Folded player rows display their immutable historical equity with a "at fold" label.
 
@@ -112,6 +130,8 @@ Implement the four simulated player styles, connect them to the action input pan
   - **Passive:** Prefers call > check > fold; rarely raises.
   - **Aggressive:** Heavily biased toward bet/raise; large sizing.
   - **Nit:** Compares the most recently computed hero-perspective equity for that seat against a fold threshold. Folds if equity is below threshold; calls if above. No separate equity calculation is triggered (SA-1 resolution). Note: for randomly-assigned seats, the equity used reflects the expected value of an unknown hand in that position, not the Nit's actual pre-assigned cards - this is acceptable for a v1 heuristic (documented behavior, not a bug).
+
+    > **[Dev]** The fold threshold value is never specified. This is a required constant. What is the default threshold? (e.g., fold if equity < 33%?) Is it the same for all streets, or does it vary? Is it per-seat configurable in the UI, or a single hardcoded value? Without this I cannot implement the Nit style - I will use 33% as a placeholder but need the SA/PM to confirm or correct.
 - **Per-seat style selector:** Dropdown on each player seat in the UI (Random / Passive / Aggressive / Nit). Visible in the setup panel and accessible during play (FR-3.4).
 - **Simulate button (full):** Replaces the Phase 2 placeholder. Triggers the assigned style for the current acting player.
 - **Auto-run controller:** Orchestrates all remaining actions: calls simulation style engine for each player in turn, applies the action, triggers equity recalculation at checkpoints (FR-4.3), advances streets, stops at showdown (FR-7.2).
@@ -119,6 +139,8 @@ Implement the four simulated player styles, connect them to the action input pan
   - Auto-run button: starts auto-run from current position.
   - Pause button: stops auto-run after current action completes; returns to step-by-step (FR-7.3).
   - Playback speed slider: actions per second (FR-7.4).
+
+    > **[Dev]** Min/max range for the playback speed slider is not specified. I need concrete bounds to implement the slider component. Proposed range: 0.5 to 10 actions/sec with a default of 2. Please confirm or override.
 
 ### Test Evaluation Framework
 - **Simulation style distributions:** For each style, run 500 simulated decisions from a fixed mid-flop state. Verify: Random actions are approximately uniform across legal options (no option deviates >15% from expected uniform frequency); Passive calls/checks >70%; Aggressive bets/raises >70%; Nit folds >60% when cached equity for that seat is below the fold threshold.
@@ -138,6 +160,8 @@ Implement the state branching system (FR-5.x) and session storage persistence (N
 ### Deliverables
 - **Per-line card state:** When a branch is created, the original line's complete card state (all 52 card assignments, visible/hidden flags, `explicitlySet` flags) is frozen as an immutable snapshot. The branch is initialized as a copy of that snapshot and diverges independently from the branch point onward. Card changes made while in branch mode (community card overrides, hidden card re-randomization) apply only to the active branch; the original line's frozen card state is unaffected (FR-5.3).
 - **Action log snapshot store:** After every action is applied, the pre-action game state is captured in a lightweight snapshot (action log index + card state + pot state + stack state). Snapshots are stored in an indexed array parallel to the action log.
+
+  > **[Dev]** "Card state" in a snapshot means all 52 card assignments + visible/hidden flags + explicitlySet flags. At 52 cards x ~3 bytes each that is ~156 bytes per snapshot, times 40+ actions in a 9-player hand = ~6KB of snapshot data per hand, before pot and stack state. Across original + branch that doubles. This is within the 200KB budget but just barely if equity snapshots (which can be 9 floats x 8 bytes each) are also stored per action. I will implement as described but want the SA to be aware of this before I finalize the serialization schema in case compression is needed. No blocker, just flagging.
 - **Branch controller:** Given an action log index and a replacement action: (a) restore game state to the snapshot immediately before that index using the original line's frozen card state, (b) apply the replacement action, (c) mark the session as `branched`. Original line action entries are preserved but inert.
 - **Return-to-original:** Restores game state to the original line at the branch point index, including the original line's frozen card state. Discards any card changes made during the branch (FR-5.5).
 - **Branch UI:** Clicking any action log entry highlights it and shows an inline branch action input panel (same fold/check/call/bet/raise controls, validated by the action validator). Confirming applies the branch. A prominent "Return to Original" button appears in the UI while in branched state (FR-5.1, FR-5.2, FR-5.4).
