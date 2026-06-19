@@ -133,23 +133,23 @@ The user generates a random situation and runs the full hand automatically. All 
   - **Aggressive (Maniac):** Heavily biased toward bet/raise; large sizing
   - **Tight-Passive (Nit):** Folds frequently; calls only with strong hands (approximated via heuristic equity threshold)
 - **FR-3.4** Each player seat has a configurable default simulation style; can be changed at any time
-- **FR-3.5** When a player folds, they are removed from the hand; their hole cards are hidden by default. The user can hover or click on a folded player's seat to reveal their cards (peek). Cards remain hidden to other players until explicitly peeked.
+- **FR-3.5** When a player folds, they are removed from the hand; their hole cards are hidden by default. The user can hover or click on any player's seat (active or folded) to peek at their hole cards. Peek is cosmetic only - it reveals the pre-assigned card values for informational purposes but does not make those cards known inputs to the equity engine (FR-4.1). Equity display does not change as a result of peeking.
 
 ### 8.4 Win Equity Calculation
 
-- **FR-4.1** Equity is calculated using Monte Carlo simulation from the hero's perspective (Section 6.3). The equity engine's known inputs are: (a) the hero's hole cards, (b) any other players' hole cards explicitly set by the user, and (c) dealt community cards. All other players' hole cards - even if pre-assigned in the game state - are treated as unknown and are sampled over in each Monte Carlo run. Undealt community cards are also unknown and sampled. Pre-assigned hidden hole card values serve the game simulation only and are not equity inputs.
+- **FR-4.1** Equity is calculated using Monte Carlo simulation from the hero's perspective (Section 6.3). The equity engine's known inputs are: (a) the hero's hole cards, (b) any other players' hole cards explicitly set by the user in setup, and (c) dealt community cards. All other players' hole cards - even if pre-assigned in the game state - are treated as unknown and sampled over in each Monte Carlo run. Undealt community cards are also unknown and sampled. Peeking at a player's cards (FR-3.5) does not change the equity engine's inputs; peek is cosmetic only. To make an opponent's hand a known equity input, the user must explicitly set it in setup (FR-1.5).
 - **FR-4.2** Equity is displayed as a percentage per active player
 - **FR-4.3** Equity updates at the start of each street (after community cards are dealt) and at the conclusion of each betting round
 - **FR-4.4** The user can trigger a manual equity recalculation at any time
 - **FR-4.5** Equity calculation runs in the background and does not block UI interaction; a loading indicator is shown during calculation
 - **FR-4.6** Monte Carlo sample count is configurable (default: 10,000 runs); higher counts increase precision at cost of speed
-- **FR-4.7** Equity displayed for folded players shows their equity at the time they folded (historical, not current), calculated from the hero's perspective at that moment. If the folded player's hole cards were explicitly set by the user, their equity is precise; if they were randomly assigned, their equity is the Monte Carlo estimate over all possible hands they could have held. **Data model constraint:** the action log entry for every fold action must carry a full equity snapshot at that moment; this cannot be recomputed after the fact if subsequent state changes.
+- **FR-4.7** Equity displayed for folded players shows their equity at the time they folded (historical, not current), calculated from the hero's perspective at that moment. If the folded player's hole cards were explicitly set by the user, their equity is precise; if they were randomly assigned, their equity is the Monte Carlo estimate over all possible hands they could have held. This value is immutable - it does not update if the user subsequently peeks at the folded player's cards (peek is cosmetic only, per FR-4.1 and FR-3.5). Users who require precise fold equity should explicitly set that player's hole cards before the hand starts. **Data model constraint:** the action log entry for every fold action must carry a full equity snapshot at that moment; this cannot be recomputed after the fact if subsequent state changes.
 
 ### 8.5 State Manipulation (Branching)
 
 - **FR-5.1** The user can click any action in the action log to select it as a branch point
 - **FR-5.2** From a branch point, the user can override that action with a different action (different action type or bet size)
-- **FR-5.3** Branching forks the hand from that point; all action state is recalculated. Card state follows the Card State Model (Section 6.3): all cards retain their current values (visible and hidden) unless a subsequent user override creates a deck conflict, in which case conflicting hidden cards are re-randomized. No cards are automatically re-randomized solely because a branch was created.
+- **FR-5.3** Branching forks the hand from that point; all action state is recalculated. Cards are per-line: when a branch is created, the original line's full card state is frozen at that moment. The branch starts with a copy of that card state and can be modified independently. Changes to cards while in branch mode apply only to the active branch. Returning to the original line (FR-5.5) restores the original card state exactly. No cards are automatically re-randomized solely because a branch was created; the Card State Model (Section 6.4) governs re-randomization only when a user-specified card change creates a deck conflict.
 - **FR-5.4** The UI clearly indicates when the user is in a branched state vs. the original line
 - **FR-5.5** The user can return to the original (pre-branch) line at any time
 - **FR-5.6** Multiple branches from the same point are not required in v1; only one active branch at a time
@@ -157,7 +157,7 @@ The user generates a random situation and runs the full hand automatically. All 
 ### 8.6 Card Manipulation
 
 - **FR-6.1** Any undealt community card can be pre-specified before its street is reached
-- **FR-6.2** The user can change any community card (visible or hidden) at any time. Following the Card State Model (Section 6.3), any hidden card that conflicts with the new value is re-randomized; non-conflicting hidden cards are preserved. Changing a visible community card resets action state for streets that follow it.
+- **FR-6.2** The user can change any community card (visible or hidden) at any time. Following the Card State Model (Section 6.4), any hidden card that conflicts with the new value is re-randomized; non-conflicting hidden cards are preserved. Changing a visible community card on street X resets action state as follows: all action log entries for street X and all subsequent streets are deleted; all equity snapshots attached to those entries are deleted; the game state resets to the start of street X betting (the new card is now dealt, no betting has occurred). In branch mode, this reset applies only to the active branch; the original line is unaffected.
 - **FR-6.3** Hole cards for any player can be set or changed before the hand starts; changing mid-hand is not supported in v1
 
 ### 8.7 Playback Controls
@@ -286,12 +286,16 @@ FR-4.1 defines equity inputs as: (a) hero's hole cards, (b) hole cards explicitl
 
 **Request PM resolution: does peek make the peeked hand a known equity input, or is peek purely cosmetic?** This also affects FR-4.7 (folded player equity after peek) and FR-4.2 (active player equity after peek).
 
+> **[PM]** Peek is cosmetic only. Equity represents what the hero knew in real time during the hand. Silently altering the equity model via a peek UI action would be unexpected and confusing - the user might not realize they changed the calculation by looking. Users who want precise equity with a known opponent hand must explicitly set that player's cards in setup (FR-1.5). FR-3.5, FR-4.1, and FR-4.7 updated accordingly.
+
 **SA-8 - Folded Player Equity After Peek: Historical Value vs. Recalculated Precise Value (FR-4.7)**
 FR-4.7 states that folded player equity is "historical, not current" - the snapshot taken at fold time. If the folded player's hand was randomly assigned, this snapshot was calculated treating their cards as unknown, so it reflects the average equity of an unknown hand at that moment.
 
 When the user later peeks at the folded player's actual cards (FR-3.5), the cards become visible. If peek is cosmetic (per the SA-7 question above), the equity label continues to show the average-hand estimate even as the actual cards are displayed. If peek is equity-functional, recalculating historical equity is not straightforward - the fold already happened in a prior game state that no longer exists.
 
 **This creates a compounding ambiguity with SA-7.** If peek becomes equity-known for active players but the equity snapshot for folded players is immutable (as FR-4.7 implies), the behavior is asymmetric in a way that needs to be stated explicitly so users understand why active-player equity updates when peeked but folded-player equity does not.
+
+> **[PM]** Resolved by SA-7. Since peek is cosmetic for all players, this asymmetry does not arise. Both active and folded player equity are unaffected by peeking. The fold equity snapshot is immutable by design - it is a historical record of what the hero's-perspective equity was at that moment. FR-4.7 now states this explicitly. The behavior is consistent, not asymmetric.
 
 **SA-9 - Changing a Visible Community Card While in a Branched State (FR-6.2, Section 6.4)**
 FR-6.2 allows changing any community card (visible or hidden) at any time. Section 6.4 states the card model applies "uniformly whether the user is in the original line or a branched state." However, the PRD does not specify what happens when a user changes a visible community card while in a branched state:
@@ -303,6 +307,8 @@ If cards are shared state across lines (simplest model), changing the flop while
 
 **Request PM clarification: are cards shared state across original and branched lines, or per-line?**
 
+> **[PM]** Cards are per-line. When a branch is created, the original line's card state is frozen as an immutable snapshot. The branch starts as a copy of that snapshot and diverges independently. Card changes while in branch mode apply only to the active branch; the original line is unaffected. This is already required by FR-5.5 ("return to original line at any time") - restoring the original line must include restoring its card state. FR-5.3 updated to reflect this explicitly.
+
 **SA-10 - Action Log Reset Semantics When a Visible Community Card is Changed (FR-6.2)**
 FR-6.2 states that "changing a visible community card resets action state for streets that follow it." The term "action state" is not defined. Engineering needs to know precisely what is erased vs. preserved:
 
@@ -313,6 +319,8 @@ FR-6.2 states that "changing a visible community card resets action state for st
 
 **Request PM definition of "resets action state" as a precise list of what is cleared and what is preserved.** This is needed before the action log data model can be finalized.
 
+> **[PM]** Resolved. "Resets action state" on a visible community card change means precisely: (1) all action log entries for the changed card's street and all subsequent streets are deleted - not marked void, fully removed; (2) all equity snapshots attached to those deleted entries are deleted with them; (3) the game state resets to the start of that street's betting round - the new card has just been dealt, no betting has occurred yet; (4) in branch mode, the reset applies only to the active branch; original line is unaffected (consistent with SA-9). Action log entries for streets prior to the changed card's street are fully preserved. FR-6.2 updated with this definition.
+
 ---
 
-*PRD version 1.5 - 2026-06-19*
+*PRD version 1.6 - 2026-06-19*
