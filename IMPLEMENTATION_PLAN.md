@@ -18,7 +18,7 @@
 
 ---
 
-## Phase 1 [QA] - Poker Engine Core
+## Phase 1 [COMPLETE] - Poker Engine Core
 
 ### Goal
 Build the complete, rules-correct NLHE game engine as a pure TypeScript module with no UI dependency. Establishes the full game state schema, card state model, and all engine APIs that the UI will consume in Phase 2. Phase ends when all NLHE rules are implemented and verified in isolation.
@@ -62,7 +62,7 @@ Build the complete, rules-correct NLHE game engine as a pure TypeScript module w
 
 ---
 
-## Phase 2 - Core UI
+## Phase 2 [IN PROGRESS] - Core UI
 
 ### Goal
 Build the complete interactive UI wired to the Phase 1 engine. At phase end, a user can set up any hand, step through it manually, see all game state, and reach showdown - without equity calculation, simulation, or branching. All four use cases are partially operable (manual-only, no equity display yet). This is the first build a human can interact with.
