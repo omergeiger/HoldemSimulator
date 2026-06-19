@@ -65,8 +65,20 @@ Each player action falls into one of three modes:
 - **Simulated:** The system picks an action using a configured player style (see Section 8.3)
 - **Branched:** The user overrides a previously taken action and replaces it with a new one, forking the game from that point
 
-### 6.3 Equity
-Win equity is the probability (%) that each player wins the hand given the current known cards. Calculated via Monte Carlo simulation over remaining unknown cards. Displayed continuously, updating after each card dealt or action taken.
+### 6.3 Hero Seat
+The user occupies one specific seat at the table, referred to as the **hero seat**. The hero's hole cards are always visible. All other players' hole cards are hidden by default; the user may peek at them individually (FR-3.5). This reflects the natural perspective of a player in a real game.
+
+### 6.4 Card State Model
+All cards in the hand always have an assigned value, forming a consistent 52-card deck with no duplicates. Cards are either **visible** (reached and revealed in the current game flow) or **hidden** (assigned but not yet reached in the sequence). Hidden cards always have values - they are pre-assigned when the hand is set up or randomized.
+
+When a user overrides a visible card (community card or hole card), the system re-validates all hidden cards against the new assignment. Any hidden card whose current value conflicts with the change is re-randomized from the remaining valid cards. Hidden cards that do not conflict are preserved. The user can explicitly set any hidden card at any time, subject to the same deck consistency rule.
+
+This model applies uniformly whether the user is in the original line or a branched state.
+
+**Important distinction:** the pre-assigned values of hidden hole cards serve the game simulation (determining showdown winners when the hand plays out). They are NOT inputs to equity calculation. See FR-4.1.
+
+### 6.5 Equity
+Win equity is the probability (%) that each player wins the hand given the cards currently known from the hero's perspective. Calculated via Monte Carlo simulation. Displayed continuously, updating after each card dealt or betting round concludes.
 
 ---
 
@@ -97,6 +109,7 @@ The user generates a random situation and runs the full hand automatically. All 
 - **FR-1.5** User can manually assign hole cards to any or all players; unassigned hands are dealt randomly
 - **FR-1.6** User can randomize all setup parameters with a single action ("Deal Random Hand")
 - **FR-1.7** User can reset the current hand and return to setup at any time
+- **FR-1.8** User designates one seat as the hero seat (their own player position). The hero seat defaults to seat 1 if not specified. Equity display and card visibility are governed by the hero's perspective (Section 6.3, 6.4).
 
 ### 8.2 Game Flow and State Display
 
@@ -124,19 +137,19 @@ The user generates a random situation and runs the full hand automatically. All 
 
 ### 8.4 Win Equity Calculation
 
-- **FR-4.1** Equity is calculated using Monte Carlo simulation. The engine has full knowledge of all players' hole cards regardless of whether they were user-assigned or randomly dealt, including players who have folded. Unknown cards are only the undealt community cards.
+- **FR-4.1** Equity is calculated using Monte Carlo simulation from the hero's perspective (Section 6.3). The equity engine's known inputs are: (a) the hero's hole cards, (b) any other players' hole cards explicitly set by the user, and (c) dealt community cards. All other players' hole cards - even if pre-assigned in the game state - are treated as unknown and are sampled over in each Monte Carlo run. Undealt community cards are also unknown and sampled. Pre-assigned hidden hole card values serve the game simulation only and are not equity inputs.
 - **FR-4.2** Equity is displayed as a percentage per active player
 - **FR-4.3** Equity updates at the start of each street (after community cards are dealt) and at the conclusion of each betting round
 - **FR-4.4** The user can trigger a manual equity recalculation at any time
 - **FR-4.5** Equity calculation runs in the background and does not block UI interaction; a loading indicator is shown during calculation
 - **FR-4.6** Monte Carlo sample count is configurable (default: 10,000 runs); higher counts increase precision at cost of speed
-- **FR-4.7** Equity displayed for folded players shows their equity at the time they folded (historical, not current). Since the engine has full hole card knowledge, this value is always precise regardless of whether the user had manually assigned those cards.
+- **FR-4.7** Equity displayed for folded players shows their equity at the time they folded (historical, not current), calculated from the hero's perspective at that moment. If the folded player's hole cards were explicitly set by the user, their equity is precise; if they were randomly assigned, their equity is the Monte Carlo estimate over all possible hands they could have held. **Data model constraint:** the action log entry for every fold action must carry a full equity snapshot at that moment; this cannot be recomputed after the fact if subsequent state changes.
 
 ### 8.5 State Manipulation (Branching)
 
 - **FR-5.1** The user can click any action in the action log to select it as a branch point
 - **FR-5.2** From a branch point, the user can override that action with a different action (different action type or bet size)
-- **FR-5.3** Branching forks the hand from that point; all subsequent state is recalculated
+- **FR-5.3** Branching forks the hand from that point; all action state is recalculated. Card state follows the Card State Model (Section 6.3): all cards retain their current values (visible and hidden) unless a subsequent user override creates a deck conflict, in which case conflicting hidden cards are re-randomized. No cards are automatically re-randomized solely because a branch was created.
 - **FR-5.4** The UI clearly indicates when the user is in a branched state vs. the original line
 - **FR-5.5** The user can return to the original (pre-branch) line at any time
 - **FR-5.6** Multiple branches from the same point are not required in v1; only one active branch at a time
@@ -144,7 +157,7 @@ The user generates a random situation and runs the full hand automatically. All 
 ### 8.6 Card Manipulation
 
 - **FR-6.1** Any undealt community card can be pre-specified before its street is reached
-- **FR-6.2** If a community card was already dealt randomly, the user can change it (resets subsequent state)
+- **FR-6.2** The user can change any community card (visible or hidden) at any time. Following the Card State Model (Section 6.3), any hidden card that conflicts with the new value is re-randomized; non-conflicting hidden cards are preserved. Changing a visible community card resets action state for streets that follow it.
 - **FR-6.3** Hole cards for any player can be set or changed before the hand starts; changing mid-hand is not supported in v1
 
 ### 8.7 Playback Controls
@@ -164,7 +177,7 @@ The user generates a random situation and runs the full hand automatically. All 
 - **NFR-4 Responsiveness:** UI must remain interactive during background equity calculation; no blocking spinners on the main thread
 - **NFR-5 Browser support:** Must function correctly on Chrome and Safari (latest two major versions); Firefox is best-effort
 - **NFR-6 No backend required (v1):** All logic runs client-side in the browser. No server, no database, no network dependency after initial load
-- **NFR-7 State persistence:** Game state is preserved in browser session storage so a page refresh does not lose the current hand
+- **NFR-7 State persistence:** Game state is preserved in browser session storage so a page refresh does not lose the current hand. Serialization must store only the minimal action log and setup parameters; full game state must be re-derived from these on load. Equity snapshots embedded in the action log (per FR-4.7) are the exception and must be stored explicitly. The full runtime object graph must not be serialized.
 
 ---
 
@@ -224,9 +237,45 @@ The user generates a random situation and runs the full hand automatically. All 
 | 1 | What web sources are in scope for hand history import (Phase 2)? Specific sites, file formats? | PM + User | Open |
 | 2 | Should folded players' hole cards be revealed at showdown by default, or configurable? | PM | Resolved: hidden by default, user can peek per seat |
 | 3 | Is antes support required in v1 or deferred? (Common in deeper-stakes NLHE) | PM | Resolved: deferred, possible extension post-v1 |
-| 4 | Should the equity calculation account for the simulated players' known hole cards, or treat all non-user-specified hands as unknown? | Engineering | Resolved: engine has full knowledge of all hole cards |
-| 5 | What is the acceptable equity calculation latency at maximum player count (9 players, river, all-in)? | Engineering | Open |
+| 4 | Should the equity calculation account for the simulated players' known hole cards, or treat all non-user-specified hands as unknown? | Engineering | Resolved: equity is calculated from the hero's perspective. Only user-explicitly-set hole cards and dealt community cards are known to the equity engine. Randomly-assigned hole cards are treated as unknown and sampled over in Monte Carlo. Pre-assigned values serve game simulation only. |
+| 5 | What is the acceptable equity calculation latency at maximum player count (9 players, river, all-in)? | Engineering | Resolved: NFR-1 governs (3 seconds, 10,000 runs, desktop Chrome/Safari). Engineering to prototype equity engine first to validate feasibility per SA-6. |
 
 ---
 
-*PRD version 1.1 - 2026-06-19*
+## 13. Solution Architect Notes
+
+> **[Solution Architect]** The following notes are raised for PM review before implementation planning is finalized.
+
+**SA-1 - Nit Style Creates Equity Dependency at Action Time (FR-3.3)**
+The Tight-Passive (Nit) simulation style requires an equity threshold check before selecting an action. This couples the action simulation module to the Monte Carlo engine at runtime. Running a full 10,000-sample equity calculation per simulated Nit action would be prohibitively slow during auto-run. Two options: (a) run a fast low-sample pass (~500 runs) exclusively for Nit decisions, or (b) reuse the most recently computed equity value for this purpose. Option (b) is simpler and sufficient given that equity is already updated at every street boundary and after each betting round per FR-4.3. **Request PM confirmation that FR-4.3 update frequency is sufficient for Nit decisions, or whether a separate fast-path equity check is expected.**
+
+> **[PM]** Option (b) confirmed. Reuse the most recently computed equity value for Nit decisions. The Nit style is explicitly a heuristic approximation (FR-3.3) - a slightly stale equity snapshot is acceptable. No fast-path calculation required. FR-4.3 update frequency is sufficient. Note: the equity used is hero-perspective equity (FR-4.1); the Nit's own hole cards are known only if explicitly set by the user.
+
+**SA-2 - Branching and Randomly-Dealt Community Cards Are Ambiguous (FR-5.3)**
+FR-5.3 states that "all subsequent state is recalculated" when branching. It is not defined whether community cards dealt randomly after the branch point are re-randomized or preserved from the original line. For hand review (UC-2), preserving the original runout is almost certainly desired. For studying alternative lines (also UC-2), re-randomizing may be preferable. Treating them differently by default creates a hidden UX decision. **Recommend the PM resolve this: default behavior on branch should be stated explicitly (preserve vs. re-randomize post-branch community cards).**
+
+> **[PM]** Resolved via Card State Model (Section 6.3). All cards always have assigned values; branching does not alter card state. Hidden cards are only re-randomized when a user-specified card change creates a deck conflict. FR-5.3 and FR-6.2 updated to reference Section 6.3.
+
+**SA-3 - Action Log Data Model Must Store Equity Snapshots at Fold Time (FR-4.7)**
+FR-4.7 requires displaying each folded player's equity "at the time they folded." This is not a display concern - it is a data model constraint. The action log entry for every fold action must carry a full equity snapshot at that moment. This needs to be defined as part of the game state schema before implementation begins, not retrofitted later.
+
+> **[PM]** Acknowledged and confirmed. FR-4.7 has been updated to make this data model obligation explicit. Engineering must treat this as a schema-level requirement from the start.
+
+**SA-4 - Side Pot Logic is High-Risk (FR-2.6)**
+Side pot calculation is the most error-prone area of any poker rule engine - especially with multiple all-in players at different stack sizes. It must be implemented as an isolated, independently testable module with exhaustive unit tests before integration with the rest of the engine. This is a known failure point across open-source poker simulators. Flagging it as a risk item requiring dedicated test planning.
+
+> **[PM]** Acknowledged. This is implementation planning territory - carry this risk flag into the implementation plan. No PRD change required.
+
+**SA-5 - Session Storage Size Limit (NFR-7)**
+Browser session storage is limited to ~5MB per origin. Full game state with branching history and equity snapshots at every action can grow significantly over a long session. The serialization strategy must store only the minimal action log and setup parameters and re-derive the full game state on load - not serialize the entire runtime object graph. This needs to be designed into the state model from the start.
+
+> **[PM]** Confirmed. NFR-7 has been updated to specify the minimal serialization strategy as a requirement, with equity snapshots in the action log as the explicit exception. Engineering must design the state model with this constraint from the start.
+
+**SA-6 - Hand Evaluator Performance is a Risk Item (NFR-1, Open Question #5)**
+At 9 players preflop, each Monte Carlo run requires dealing 5 community cards and evaluating 9 seven-card hands. At 10,000 runs, that is 90,000 hand evaluations. Meeting the 3-second NFR on the main thread would be marginal; in a Web Worker with a pre-computed lookup table evaluator it is feasible. Recommend prototyping the equity engine with a 7-card lookup table evaluator as Phase 1 of development to de-risk this before UI work begins. If Open Question #5 is resolved with a tighter latency target, this becomes a hard blocker.
+
+> **[PM]** Open Question #5 is closed - NFR-1 (3 seconds, 10,000 runs) is the governing constraint; no tighter target is required. The prototype-first sequencing recommendation is endorsed but belongs in the implementation plan, not the PRD. Engineering to proceed accordingly.
+
+---
+
+*PRD version 1.4 - 2026-06-19*
