@@ -14,13 +14,13 @@
 
 import type { Card } from './types.js';
 
-// pokersolver is a CommonJS module; import the Hand class from it.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { Hand } = require('pokersolver') as {
-  Hand: {
-    solve(cards: string[]): PokersolverHand;
-    winners(hands: PokersolverHand[]): PokersolverHand[];
-  };
+// pokersolver is a CommonJS module; use ESM default import which Vite handles via optimizeDeps.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+import pokersolver from 'pokersolver';
+// pokersolver exports { Hand } as named property on the default export
+const Hand = (pokersolver as any).Hand as {
+  solve(cards: string[]): PokersolverHand;
+  winners(hands: PokersolverHand[]): PokersolverHand[];
 };
 
 interface PokersolverHand {
