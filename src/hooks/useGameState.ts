@@ -1,5 +1,5 @@
-import { useState, useCallback } from 'react';
-import type { GameState, Card, Street, EquitySnapshot } from '../engine/types.js';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import type { GameState, Card, Street, EquitySnapshot, ActionSnapshot, BranchState, CardStateSnapshot } from '../engine/types.js';
 import type { GameConfig } from '../engine/gameEngine.js';
 import type { LegalAction } from '../engine/actionValidator.js';
 import type { PlayerStyle } from '../engine/simulationStyles.js';
@@ -20,6 +20,19 @@ import {
 } from '../engine/cardReset.js';
 import { overrideCard } from '../engine/cardState.js';
 import { createDeck, shuffleDeck } from '../engine/deck.js';
+import {
+  captureActionSnapshot,
+  captureCardState,
+  createInitialBranchState,
+  createBranch,
+  returnToOriginal,
+} from '../engine/branchController.js';
+import {
+  saveSession,
+  loadSession,
+  clearSession,
+  reconstructGameState,
+} from '../engine/sessionStorageManager.js';
 
 export type SetupConfig = {
   playerCount: number;
@@ -45,6 +58,10 @@ export type GameStateManager = {
   config: SetupConfig;
   winners: WinnerResult[];
   streetSnapshots: Map<Street, GameState>;
+  /** Branch-related state */
+  branchState: BranchState;
+  /** Per-action snapshots (parallel to action log). */
+  actionSnapshots: ActionSnapshot[];
   setConfig: (cfg: SetupConfig) => void;
   dealRandom: () => void;
   resetHand: () => void;
@@ -54,6 +71,9 @@ export type GameStateManager = {
   overrideHoleCard: (seatIndex: number, cardIndex: 0 | 1, newCard: Card) => void;
   legalActions: LegalAction[];
   setPlayerStyle: (seatIndex: number, style: PlayerStyle) => void;
+  /** Branch operations */
+  branchAt: (actionLogIndex: number, replacementAction: LegalAction, getEquitySnapshot?: () => EquitySnapshot) => void;
+  returnToOriginalLine: () => void;
 };
 
 const DEFAULT_CONFIG: SetupConfig = {
@@ -127,19 +147,134 @@ export function useGameState(): GameStateManager {
   const [config, setConfigState] = useState<SetupConfig>(DEFAULT_CONFIG);
   const [winners, setWinners] = useState<WinnerResult[]>([]);
   const [streetSnapshots] = useState<Map<Street, GameState>>(() => new Map());
+  const [branchState, setBranchState] = useState<BranchState>(() => createInitialBranchState());
+  const [actionSnapshots, setActionSnapshots] = useState<ActionSnapshot[]>([]);
+
+  // Refs for stable access in session save effect
+  const configRef = useRef(config);
+  configRef.current = config;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const winnersRef = useRef(winners);
+  winnersRef.current = winners;
+  const branchStateRef = useRef(branchState);
+  branchStateRef.current = branchState;
+  const actionSnapshotsRef = useRef(actionSnapshots);
+  actionSnapshotsRef.current = actionSnapshots;
+
+  // Street boundaries for session storage
+  const streetBoundariesRef = useRef<Record<Street, number>>({} as Record<Street, number>);
+
+  // ---------------------------------------------------------------------------
+  // Session storage restore on mount
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    const session = loadSession();
+    if (!session || session.mode === 'setup') return;
+
+    // Restore config
+    setConfigState(session.config);
+
+    // Restore action snapshots
+    setActionSnapshots(session.actionSnapshots);
+
+    // Restore street boundaries
+    streetBoundariesRef.current = session.streetBoundaries;
+
+    // Determine card state to use
+    const cardState: CardStateSnapshot | null = session.isBranched
+      ? session.branchCardState
+      : session.originalCardState;
+
+    if (!cardState) return;
+
+    // Reconstruct game state
+    const reconstructed = reconstructGameState(session, cardState);
+    setGameState(reconstructed);
+
+    // Restore branch state
+    if (session.isBranched) {
+      setBranchState({
+        branched: true,
+        branchPointIndex: session.branchPointIndex,
+        originalCardState: session.originalCardState,
+        branchCardState: session.branchCardState,
+        originalActionLog: session.originalActionLog ?? [],
+      });
+    } else {
+      setBranchState({
+        ...createInitialBranchState(),
+        originalCardState: session.originalCardState,
+      });
+    }
+
+    // Restore mode and winners
+    setMode(session.mode as AppMode);
+    if (session.mode === 'showdown') {
+      setWinners(session.winners);
+    }
+
+    // Re-register street boundaries
+    if (reconstructed) {
+      for (const [street, idx] of Object.entries(session.streetBoundaries)) {
+        recordStreetBoundary(reconstructed.handId, street as Street, idx);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Session storage save (on every game state change)
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (!gameState) return;
+
+    const bs = branchStateRef.current;
+    saveSession({
+      config: configRef.current,
+      actionLog: gameState.actionLog,
+      actionSnapshots: actionSnapshotsRef.current,
+      streetBoundaries: streetBoundariesRef.current,
+      originalCardState: bs.originalCardState ?? captureCardState(gameState),
+      branchPointIndex: bs.branchPointIndex,
+      branchCardState: bs.branchCardState,
+      originalActionLog: bs.originalActionLog.length > 0 ? bs.originalActionLog : null,
+      isBranched: bs.branched,
+      mode: modeRef.current,
+      winners: winnersRef.current,
+    });
+  }, [gameState]);
+
+  // ---------------------------------------------------------------------------
+  // Config
+  // ---------------------------------------------------------------------------
 
   const setConfig = useCallback((cfg: SetupConfig) => {
     setConfigState(cfg);
   }, []);
+
+  // ---------------------------------------------------------------------------
+  // Deal / Reset
+  // ---------------------------------------------------------------------------
 
   const dealRandom = useCallback(() => {
     const cfg = config;
     const state = dealRandomHand(cfg);
     clearStreetBoundaries(state.handId);
     streetSnapshots.clear();
+    streetBoundariesRef.current = {} as Record<Street, number>;
+    // Capture initial card state as the "original" card state
+    const initialCardState = captureCardState(state);
+    // Capture the initial snapshot (before any action)
+    const initialSnapshot = captureActionSnapshot(state);
+    setActionSnapshots([initialSnapshot]);
     setGameState(state);
     setWinners([]);
     setMode('playing');
+    setBranchState({
+      ...createInitialBranchState(),
+      originalCardState: initialCardState,
+    });
   }, [config, streetSnapshots]);
 
   const resetHand = useCallback(() => {
@@ -147,14 +282,26 @@ export function useGameState(): GameStateManager {
       clearStreetBoundaries(gameState.handId);
     }
     streetSnapshots.clear();
+    streetBoundariesRef.current = {} as Record<Street, number>;
     setGameState(null);
     setWinners([]);
     setMode('setup');
+    setBranchState(createInitialBranchState());
+    setActionSnapshots([]);
+    clearSession();
   }, [gameState, streetSnapshots]);
+
+  // ---------------------------------------------------------------------------
+  // Apply player action
+  // ---------------------------------------------------------------------------
 
   const applyPlayerAction = useCallback((action: LegalAction, getEquitySnapshot?: () => EquitySnapshot) => {
     setGameState(prev => {
       if (!prev || prev.actingPlayerIndex === null) return prev;
+
+      // Capture pre-action snapshot BEFORE applying the action
+      const preSnap = captureActionSnapshot(prev);
+
       const seatIndex = prev.players[prev.actingPlayerIndex].seatIndex;
       const next = applyAction(prev, seatIndex, action);
 
@@ -174,24 +321,73 @@ export function useGameState(): GameStateManager {
         setMode('showdown');
       }
 
+      // Update action snapshots
+      setActionSnapshots(prev => {
+        // Add the pre-action snapshot (indexed by the action log index before the action)
+        const existing = prev.filter(s => s.actionLogIndex !== preSnap.actionLogIndex);
+        return [...existing, preSnap];
+      });
+
+      // Update branch card state if branched (to track diverging card changes)
+      setBranchState(prevBranch => {
+        if (!prevBranch.branched) return prevBranch;
+        return prevBranch;
+      });
+
       return next;
     });
   }, []);
 
+  // ---------------------------------------------------------------------------
+  // Advance street
+  // ---------------------------------------------------------------------------
+
   const advanceToNextStreet = useCallback(() => {
     setGameState(prev => {
       if (!prev) return prev;
+
+      // Capture pre-advance snapshot
+      const preSnap = captureActionSnapshot(prev);
+
       const next = advanceStreet(prev);
       recordStreetBoundary(next.handId, next.street, next.actionLog.length);
+
+      // Track street boundary for session storage
+      streetBoundariesRef.current = {
+        ...streetBoundariesRef.current,
+        [next.street]: next.actionLog.length,
+      };
+
       streetSnapshots.set(next.street, cloneState(next));
+
       if (isHandOver(next)) {
         const w = getWinners(next);
         setWinners(w);
         setMode('showdown');
       }
+
+      // Update action snapshots
+      setActionSnapshots(prevSnaps => {
+        const existing = prevSnaps.filter(s => s.actionLogIndex !== preSnap.actionLogIndex);
+        return [...existing, preSnap];
+      });
+
+      // If branched, update branch card state to reflect new community cards
+      setBranchState(prevBranch => {
+        if (!prevBranch.branched) return prevBranch;
+        return {
+          ...prevBranch,
+          branchCardState: captureCardState(next),
+        };
+      });
+
       return next;
     });
   }, [streetSnapshots]);
+
+  // ---------------------------------------------------------------------------
+  // Override community card
+  // ---------------------------------------------------------------------------
 
   const overrideCommunityCard = useCallback((communityCardIndex: number, newCard: Card) => {
     setGameState(prev => {
@@ -223,11 +419,35 @@ export function useGameState(): GameStateManager {
         next.actingPlayerIndex = snapshot.actingPlayerIndex;
       }
 
+      // Truncate action snapshots to match the new action log length
+      const newLogLength = next.actionLog.length;
+      setActionSnapshots(prevSnaps => prevSnaps.filter(s => s.actionLogIndex <= newLogLength));
+
+      // Update branch card state if branched (FR-5.3: scoped to branch only)
+      setBranchState(prevBranch => {
+        if (!prevBranch.branched) {
+          // Not branched: update the original card state snapshot
+          return {
+            ...prevBranch,
+            originalCardState: captureCardState(next),
+          };
+        }
+        // Branched: update only the branch card state; original is unaffected
+        return {
+          ...prevBranch,
+          branchCardState: captureCardState(next),
+        };
+      });
+
       setMode('playing');
       setWinners([]);
       return next;
     });
   }, [streetSnapshots]);
+
+  // ---------------------------------------------------------------------------
+  // Override hole card
+  // ---------------------------------------------------------------------------
 
   const overrideHoleCard = useCallback((seatIndex: number, cardIndex: 0 | 1, newCard: Card) => {
     setGameState(prev => {
@@ -252,9 +472,27 @@ export function useGameState(): GameStateManager {
         next.communityCards[ci] = updated[next.players.length * 2 + ci];
       }
 
+      // Update card state snapshots
+      setBranchState(prevBranch => {
+        if (!prevBranch.branched) {
+          return {
+            ...prevBranch,
+            originalCardState: captureCardState(next),
+          };
+        }
+        return {
+          ...prevBranch,
+          branchCardState: captureCardState(next),
+        };
+      });
+
       return next;
     });
   }, []);
+
+  // ---------------------------------------------------------------------------
+  // Player style
+  // ---------------------------------------------------------------------------
 
   const setPlayerStyle = useCallback((seatIndex: number, style: PlayerStyle) => {
     setConfigState(prev => {
@@ -265,6 +503,129 @@ export function useGameState(): GameStateManager {
     });
   }, []);
 
+  // ---------------------------------------------------------------------------
+  // Branch: create branch at action log index
+  // ---------------------------------------------------------------------------
+
+  const branchAt = useCallback((
+    actionLogIndex: number,
+    replacementAction: LegalAction,
+    getEquitySnapshot?: () => EquitySnapshot
+  ) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+
+      const currentBranchState = branchStateRef.current;
+      const currentSnapshots = actionSnapshotsRef.current;
+
+      try {
+        const { restoredState, newBranchState } = createBranch(
+          prev,
+          currentSnapshots,
+          currentBranchState,
+          actionLogIndex
+        );
+
+        // Capture pre-action snapshot for the replacement action
+        const preSnap = captureActionSnapshot(restoredState);
+
+        // Apply the replacement action
+        if (restoredState.actingPlayerIndex === null) {
+          // No acting player at this point - can't apply action
+          return prev;
+        }
+
+        const seatIndex = restoredState.players[restoredState.actingPlayerIndex].seatIndex;
+        const afterAction = applyAction(restoredState, seatIndex, replacementAction);
+
+        // If fold with equity snapshot
+        if (replacementAction.type === 'fold' && getEquitySnapshot) {
+          const snap = getEquitySnapshot();
+          const lastEntry = afterAction.actionLog[afterAction.actionLog.length - 1];
+          if (lastEntry && lastEntry.actionType === 'fold' && lastEntry.seatIndex === seatIndex) {
+            afterAction.actionLog[afterAction.actionLog.length - 1] = { ...lastEntry, equitySnapshot: snap };
+          }
+        }
+
+        // Check if hand is over after the branch action
+        if (isHandOver(afterAction)) {
+          const w = getWinners(afterAction);
+          setWinners(w);
+          setMode('showdown');
+        } else {
+          setMode('playing');
+        }
+
+        // Update branch card state with current state of cards in the branch
+        const finalBranchState: BranchState = {
+          ...newBranchState,
+          branchCardState: captureCardState(afterAction),
+        };
+
+        setBranchState(finalBranchState);
+
+        // Update action snapshots: keep snapshots up to actionLogIndex, add the new pre-snap
+        setActionSnapshots(prevSnaps => {
+          const kept = prevSnaps.filter(s => s.actionLogIndex <= actionLogIndex);
+          // Check if we already have the snapshot at actionLogIndex (from original recording)
+          const hasSnap = kept.some(s => s.actionLogIndex === actionLogIndex);
+          if (!hasSnap) {
+            return [...kept, preSnap];
+          }
+          return kept;
+        });
+
+        return afterAction;
+      } catch (e) {
+        console.error('branchAt failed:', e);
+        return prev;
+      }
+    });
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Return to original line
+  // ---------------------------------------------------------------------------
+
+  const returnToOriginalLine = useCallback(() => {
+    setGameState(prev => {
+      if (!prev) return prev;
+
+      const currentBranchState = branchStateRef.current;
+      const currentSnapshots = actionSnapshotsRef.current;
+
+      if (!currentBranchState.branched) return prev;
+
+      try {
+        const { restoredState, newBranchState } = returnToOriginal(
+          prev,
+          currentSnapshots,
+          currentBranchState
+        );
+
+        setBranchState(newBranchState);
+        setWinners([]);
+        setMode('playing');
+
+        // After restoring original, check if hand is over
+        if (isHandOver(restoredState)) {
+          const w = getWinners(restoredState);
+          setWinners(w);
+          setMode('showdown');
+        }
+
+        return restoredState;
+      } catch (e) {
+        console.error('returnToOriginalLine failed:', e);
+        return prev;
+      }
+    });
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Legal actions
+  // ---------------------------------------------------------------------------
+
   const legalActions = gameState ? getLegalActions(gameState) : [];
 
   return {
@@ -273,6 +634,8 @@ export function useGameState(): GameStateManager {
     config,
     winners,
     streetSnapshots,
+    branchState,
+    actionSnapshots,
     setConfig,
     dealRandom,
     resetHand,
@@ -282,5 +645,7 @@ export function useGameState(): GameStateManager {
     overrideHoleCard,
     legalActions,
     setPlayerStyle,
+    branchAt,
+    returnToOriginalLine,
   };
 }

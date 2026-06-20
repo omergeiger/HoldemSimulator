@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useGameState } from './hooks/useGameState.js';
 import { useEquity, getEquityTrigger } from './hooks/useEquity.js';
 import { useAutoRun } from './hooks/useAutoRun.js';
@@ -11,6 +11,11 @@ import { PlaybackControls, SPEED_DEFAULT } from './components/PlaybackControls.j
 import { ShowdownDisplay } from './components/ShowdownDisplay.js';
 import type { Card, GameState } from './engine/types.js';
 import type { LegalAction } from './engine/actionValidator.js';
+import {
+  captureCardState,
+  restoreFromSnapshot,
+  applyCardStateSnapshot,
+} from './engine/branchController.js';
 
 export default function App() {
   const {
@@ -18,6 +23,8 @@ export default function App() {
     mode,
     config,
     winners,
+    branchState,
+    actionSnapshots,
     setConfig,
     dealRandom,
     resetHand,
@@ -26,6 +33,8 @@ export default function App() {
     overrideCommunityCard,
     legalActions,
     setPlayerStyle,
+    branchAt,
+    returnToOriginalLine,
   } = useGameState();
 
   const [showSetup, setShowSetup] = useState(true);
@@ -119,6 +128,56 @@ export default function App() {
     overrideCommunityCard(index, card);
   }
 
+  // ---------------------------------------------------------------------------
+  // Branch UI state
+  // ---------------------------------------------------------------------------
+  const [selectedLogIndex, setSelectedLogIndex] = useState<number | null>(null);
+
+  // Compute the preview game state for the selected log entry
+  // This is the state immediately before that action (snapshot at that index)
+  const branchPreviewState = useMemo((): GameState | null => {
+    if (selectedLogIndex === null || !gameState) return null;
+
+    // Find the snapshot at the selected index
+    const snap = actionSnapshots.find(s => s.actionLogIndex === selectedLogIndex);
+    if (!snap) return null;
+
+    // Get the appropriate card state (original line's cards if branched, else current)
+    const cardStateToUse = branchState.originalCardState
+      ? branchState.originalCardState
+      : captureCardState(gameState);
+
+    // Restore state to the snapshot
+    let restored = restoreFromSnapshot(gameState, snap);
+    restored = applyCardStateSnapshot(restored, cardStateToUse);
+
+    return restored;
+  }, [selectedLogIndex, gameState, actionSnapshots, branchState.originalCardState]);
+
+  const handleSelectEntry = useCallback((index: number) => {
+    // Toggle: clicking the same entry deselects it
+    setSelectedLogIndex(prev => prev === index ? null : index);
+  }, []);
+
+  const handleBranchCancel = useCallback(() => {
+    setSelectedLogIndex(null);
+  }, []);
+
+  const handleBranchConfirm = useCallback((replacementAction: LegalAction) => {
+    if (selectedLogIndex === null) return;
+    branchAt(selectedLogIndex, replacementAction, buildSnapshot);
+    setSelectedLogIndex(null);
+    // Trigger equity recalculation after branching
+    recalculate();
+  }, [selectedLogIndex, branchAt, buildSnapshot, recalculate]);
+
+  const handleReturnToOriginal = useCallback(() => {
+    returnToOriginalLine();
+    setSelectedLogIndex(null);
+    // Trigger equity recalculation after returning
+    recalculate();
+  }, [returnToOriginalLine, recalculate]);
+
   return (
     <div
       style={{
@@ -148,6 +207,26 @@ export default function App() {
         </div>
 
         <div style={{ flex: 1 }} />
+
+        {/* Return to Original button (visible while branched) */}
+        {branchState.branched && (
+          <button
+            onClick={handleReturnToOriginal}
+            style={{
+              padding: '6px 14px',
+              background: '#3b0764',
+              border: '1px solid #7c3aed',
+              borderRadius: 6,
+              color: '#a78bfa',
+              cursor: 'pointer',
+              fontSize: 13,
+              fontWeight: 'bold',
+              boxShadow: '0 0 8px rgba(124, 58, 237, 0.4)',
+            }}
+          >
+            Return to Original Line
+          </button>
+        )}
 
         {gameState && (
           <PlaybackControls
@@ -325,7 +404,7 @@ export default function App() {
         {/* Right panel: equity + action log */}
         <div
           style={{
-            width: 280,
+            width: 300,
             flexShrink: 0,
             display: 'flex',
             flexDirection: 'column',
@@ -349,6 +428,16 @@ export default function App() {
                 <ActionLog
                   entries={gameState.actionLog}
                   playerLabels={playerLabels}
+                  branchPointIndex={branchState.branched ? branchState.branchPointIndex : null}
+                  originalActionLog={branchState.branched ? branchState.originalActionLog : undefined}
+                  isBranched={branchState.branched}
+                  branchPreviewState={branchPreviewState}
+                  onSelectEntry={handleSelectEntry}
+                  onBranchConfirm={handleBranchConfirm}
+                  onBranchCancel={handleBranchCancel}
+                  selectedEntryIndex={selectedLogIndex}
+                  playerStyles={config.playerStyles}
+                  equityResult={latestResult}
                 />
               </div>
             </>
