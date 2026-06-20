@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import type { GameState, Card, Street, EquitySnapshot } from '../engine/types.js';
 import type { GameConfig } from '../engine/gameEngine.js';
 import type { LegalAction } from '../engine/actionValidator.js';
+import type { PlayerStyle } from '../engine/simulationStyles.js';
 import {
   initializeGame,
   applyAction,
@@ -28,7 +29,11 @@ export type SetupConfig = {
   dealerSeatIndex: number;
   heroSeatIndex: number;
   holeCardOverrides: Array<[Card | null, Card | null]>;
+  /** Per-seat simulation style. Index matches seat index. Defaults to 'Random'. */
+  playerStyles: PlayerStyle[];
 };
+
+export type { PlayerStyle };
 
 export type AppMode = 'setup' | 'playing' | 'showdown';
 
@@ -48,6 +53,7 @@ export type GameStateManager = {
   overrideCommunityCard: (communityCardIndex: number, newCard: Card) => void;
   overrideHoleCard: (seatIndex: number, cardIndex: 0 | 1, newCard: Card) => void;
   legalActions: LegalAction[];
+  setPlayerStyle: (seatIndex: number, style: PlayerStyle) => void;
 };
 
 const DEFAULT_CONFIG: SetupConfig = {
@@ -58,6 +64,7 @@ const DEFAULT_CONFIG: SetupConfig = {
   dealerSeatIndex: 0,
   heroSeatIndex: 0,
   holeCardOverrides: Array.from({ length: 6 }, (): [Card | null, Card | null] => [null, null]),
+  playerStyles: Array.from({ length: 9 }, (): PlayerStyle => 'Random'),
 };
 
 function buildGameConfig(cfg: SetupConfig): GameConfig {
@@ -249,6 +256,15 @@ export function useGameState(): GameStateManager {
     });
   }, []);
 
+  const setPlayerStyle = useCallback((seatIndex: number, style: PlayerStyle) => {
+    setConfigState(prev => {
+      const styles = [...(prev.playerStyles ?? [])] as PlayerStyle[];
+      while (styles.length <= seatIndex) styles.push('Random');
+      styles[seatIndex] = style;
+      return { ...prev, playerStyles: styles };
+    });
+  }, []);
+
   const legalActions = gameState ? getLegalActions(gameState) : [];
 
   return {
@@ -265,5 +281,6 @@ export function useGameState(): GameStateManager {
     overrideCommunityCard,
     overrideHoleCard,
     legalActions,
+    setPlayerStyle,
   };
 }

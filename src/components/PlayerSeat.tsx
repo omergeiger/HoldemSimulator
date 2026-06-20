@@ -1,14 +1,25 @@
 import { useState } from 'react';
 import type { Player } from '../engine/types.js';
+import type { PlayerStyle } from '../hooks/useGameState.js';
 import { CardDisplay } from './CardDisplay.js';
+
+const STYLE_OPTIONS: PlayerStyle[] = ['Random', 'Passive', 'Aggressive', 'Nit'];
 
 interface PlayerSeatProps {
   player: Player;
   isActing: boolean;
   potContribution?: number;
+  style?: PlayerStyle;
+  onStyleChange?: (style: PlayerStyle) => void;
 }
 
-export function PlayerSeat({ player, isActing, potContribution = 0 }: PlayerSeatProps) {
+export function PlayerSeat({
+  player,
+  isActing,
+  potContribution = 0,
+  style = 'Random',
+  onStyleChange,
+}: PlayerSeatProps) {
   const [peeking, setPeeking] = useState(false);
 
   const isHero = player.isHero;
@@ -111,6 +122,29 @@ export function PlayerSeat({ player, isActing, potContribution = 0 }: PlayerSeat
           ACTING
         </div>
       )}
+
+      {/* Per-seat style selector */}
+      <select
+        value={style}
+        onChange={e => onStyleChange?.(e.target.value as PlayerStyle)}
+        onClick={e => e.stopPropagation()}
+        style={{
+          marginTop: 2,
+          fontSize: 9,
+          padding: '1px 2px',
+          background: '#1e1e2e',
+          border: '1px solid #3a3a4e',
+          borderRadius: 3,
+          color: '#ccc',
+          cursor: 'pointer',
+          width: '100%',
+        }}
+        title="Simulation style"
+      >
+        {STYLE_OPTIONS.map(s => (
+          <option key={s} value={s}>{s}</option>
+        ))}
+      </select>
     </div>
   );
 }

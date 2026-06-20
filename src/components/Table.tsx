@@ -1,4 +1,5 @@
 import type { GameState, Card } from '../engine/types.js';
+import type { PlayerStyle } from '../hooks/useGameState.js';
 import { PlayerSeat } from './PlayerSeat.js';
 import { CommunityCards } from './CommunityCards.js';
 
@@ -6,6 +7,8 @@ interface TableProps {
   gameState: GameState;
   allAssignedCards: Card[];
   onCommunityCardChange: (index: number, card: Card) => void;
+  playerStyles?: PlayerStyle[];
+  onStyleChange?: (seatIndex: number, style: PlayerStyle) => void;
 }
 
 function getSeatPositions(count: number): Array<{ x: number; y: number }> {
@@ -33,7 +36,7 @@ function getSeatPositions(count: number): Array<{ x: number; y: number }> {
   return positions;
 }
 
-export function Table({ gameState, allAssignedCards, onCommunityCardChange }: TableProps) {
+export function Table({ gameState, allAssignedCards, onCommunityCardChange, playerStyles = [], onStyleChange }: TableProps) {
   const { players, communityCards, pots, actingPlayerIndex, bettingRound } = gameState;
   const positions = getSeatPositions(players.length);
 
@@ -130,6 +133,8 @@ export function Table({ gameState, allAssignedCards, onCommunityCardChange }: Ta
                 player={player}
                 isActing={player.seatIndex === actingPlayerSeat}
                 potContribution={contribution}
+                style={playerStyles[player.seatIndex] ?? 'Random'}
+                onStyleChange={s => onStyleChange?.(player.seatIndex, s)}
               />
             </div>
           );

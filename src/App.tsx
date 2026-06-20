@@ -1,14 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useGameState } from './hooks/useGameState.js';
 import { useEquity, getEquityTrigger } from './hooks/useEquity.js';
+import { useAutoRun } from './hooks/useAutoRun.js';
 import { Table } from './components/Table.js';
 import { EquityPanel } from './components/EquityPanel.js';
 import { ActionLog } from './components/ActionLog.js';
 import { ActionInput } from './components/ActionInput.js';
 import { SetupPanel } from './components/SetupPanel.js';
-import { PlaybackControls } from './components/PlaybackControls.js';
+import { PlaybackControls, SPEED_DEFAULT } from './components/PlaybackControls.js';
 import { ShowdownDisplay } from './components/ShowdownDisplay.js';
 import type { Card, GameState } from './engine/types.js';
+import type { LegalAction } from './engine/actionValidator.js';
 
 export default function App() {
   const {
@@ -23,9 +25,11 @@ export default function App() {
     advanceToNextStreet,
     overrideCommunityCard,
     legalActions,
+    setPlayerStyle,
   } = useGameState();
 
   const [showSetup, setShowSetup] = useState(true);
+  const [playbackSpeed, setPlaybackSpeed] = useState(SPEED_DEFAULT);
 
   // Equity engine - default 10,000 samples
   const { latestResult, isCalculating, recalculate, buildSnapshot } = useEquity(gameState);
@@ -46,6 +50,38 @@ export default function App() {
 
     prevGameStateRef.current = nextState;
   }, [gameState, recalculate]);
+
+  // Keep latest refs for auto-run (avoids stale closures)
+  const gameStateRef = useRef<GameState | null>(null);
+  gameStateRef.current = gameState;
+
+  const latestResultRef = useRef<Record<number, number> | null>(null);
+  latestResultRef.current = latestResult;
+
+  const isCalculatingRef = useRef(false);
+  isCalculatingRef.current = isCalculating;
+
+  const configRef = useRef(config);
+  configRef.current = config;
+
+  // Wrap applyPlayerAction to inject equity snapshot on fold
+  const handlePlayerAction = useCallback((action: LegalAction) => {
+    applyPlayerAction(action, buildSnapshot);
+  }, [applyPlayerAction, buildSnapshot]);
+
+  // Auto-run controller
+  const autoRun = useAutoRun({
+    getGameState: () => gameStateRef.current,
+    playerStyles: config.playerStyles,
+    getEquityResult: () => latestResultRef.current,
+    getIsCalculating: () => isCalculatingRef.current,
+    onAction: handlePlayerAction,
+    onAdvanceStreet: advanceToNextStreet,
+    onComplete: () => {
+      // Auto-run finished naturally (reached showdown or no more actions)
+    },
+    speed: playbackSpeed,
+  });
 
   function getAllAssignedCards(): Card[] {
     if (!gameState) return [];
@@ -77,14 +113,10 @@ export default function App() {
 
   const canStep = gameState !== null && gameState.actingPlayerIndex === null && mode === 'playing';
   const isActing = gameState !== null && gameState.actingPlayerIndex !== null;
+  const canAutoRun = mode === 'playing' && gameState !== null;
 
   function handleCommunityCardChange(index: number, card: Card) {
     overrideCommunityCard(index, card);
-  }
-
-  // Wrap applyPlayerAction to inject equity snapshot on fold
-  function handlePlayerAction(action: import('./engine/actionValidator.js').LegalAction) {
-    applyPlayerAction(action, buildSnapshot);
   }
 
   return (
@@ -121,6 +153,12 @@ export default function App() {
           <PlaybackControls
             canStep={canStep}
             onStep={advanceToNextStreet}
+            isAutoRunning={autoRun.isRunning}
+            canAutoRun={canAutoRun}
+            onAutoRun={autoRun.start}
+            onPause={autoRun.pause}
+            speed={playbackSpeed}
+            onSpeedChange={setPlaybackSpeed}
           />
         )}
 
@@ -204,6 +242,8 @@ export default function App() {
                   gameState={gameState}
                   allAssignedCards={allAssignedCards}
                   onCommunityCardChange={handleCommunityCardChange}
+                  playerStyles={config.playerStyles}
+                  onStyleChange={setPlayerStyle}
                 />
               </div>
 
@@ -215,15 +255,34 @@ export default function App() {
                 />
               )}
 
-              {mode === 'playing' && isActing && (
+              {mode === 'playing' && isActing && !autoRun.isRunning && (
                 <ActionInput
                   gameState={gameState}
                   legalActions={legalActions}
                   onAction={handlePlayerAction}
+                  playerStyles={config.playerStyles}
+                  equityResult={latestResult}
                 />
               )}
 
-              {mode === 'playing' && !isActing && (
+              {mode === 'playing' && isActing && autoRun.isRunning && (
+                <div
+                  style={{
+                    background: '#12121e',
+                    border: '1px solid #2a8c4a',
+                    borderRadius: 8,
+                    padding: 12,
+                    color: '#7fc97f',
+                    fontSize: 13,
+                    textAlign: 'center',
+                  }}
+                >
+                  Auto-running at {playbackSpeed}x speed... Click{' '}
+                  <strong style={{ color: '#fff' }}>Pause</strong> to stop.
+                </div>
+              )}
+
+              {mode === 'playing' && !isActing && !autoRun.isRunning && (
                 <div
                   style={{
                     background: '#12121e',
@@ -235,7 +294,28 @@ export default function App() {
                     textAlign: 'center',
                   }}
                 >
-                  Betting round complete. Click <strong style={{ color: '#fff' }}>Step</strong> to advance to the next street.
+                  Betting round complete. Click{' '}
+                  <strong style={{ color: '#fff' }}>Step</strong> to advance to the next street,
+                  or <strong style={{ color: '#7fc97f' }}>Auto-run</strong> to simulate to showdown.
+                </div>
+              )}
+
+              {mode === 'playing' && !isActing && autoRun.isRunning && (
+                <div
+                  style={{
+                    background: '#12121e',
+                    border: '1px solid #2a8c4a',
+                    borderRadius: 8,
+                    padding: 12,
+                    color: '#7fc97f',
+                    fontSize: 13,
+                    textAlign: 'center',
+                  }}
+                >
+                  {isCalculating
+                    ? 'Calculating equity before advancing...'
+                    : 'Advancing street...'
+                  }
                 </div>
               )}
             </>

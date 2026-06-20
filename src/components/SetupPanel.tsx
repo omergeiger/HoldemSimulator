@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { Card } from '../engine/types.js';
-import type { SetupConfig } from '../hooks/useGameState.js';
+import type { SetupConfig, PlayerStyle } from '../hooks/useGameState.js';
 import { CardPicker } from './CardPicker.js';
 import { CardDisplay } from './CardDisplay.js';
 import { createCardState } from '../engine/cardState.js';
+
+const STYLE_OPTIONS: PlayerStyle[] = ['Random', 'Passive', 'Aggressive', 'Nit'];
 
 interface SetupPanelProps {
   config: SetupConfig;
@@ -53,6 +55,13 @@ export function SetupPanel({
       next[seat] = value;
     }
     update({ stacks: next });
+  }
+
+  function setPlayerStyle(seat: number, style: PlayerStyle) {
+    const next = [...(config.playerStyles ?? [])] as PlayerStyle[];
+    while (next.length < config.playerCount) next.push('Random');
+    next[seat] = style;
+    update({ playerStyles: next });
   }
 
   function setHoleCard(seat: number, cardIdx: 0 | 1, card: Card | null) {
@@ -231,17 +240,19 @@ export function SetupPanel({
         ))}
       </div>
 
-      {/* Hole card assignments */}
+      {/* Hole card assignments + simulation styles */}
       <div>
-        <label style={labelStyle}>Hole cards (optional - blank = random)</label>
+        <label style={labelStyle}>Hole cards & simulation style</label>
         {Array.from({ length: config.playerCount }, (_, seat) => {
           const [c1, c2] = config.holeCardOverrides[seat] ?? [null, null];
           const assigned = allAssigned.filter(
             c => !((c1 && c.rank === c1.rank && c.suit === c1.suit) || (c2 && c.rank === c2.rank && c.suit === c2.suit))
           );
+          const currentStyle: PlayerStyle = config.playerStyles?.[seat] ?? 'Random';
 
           return (
-            <div key={seat} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+            <div key={seat} style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: '#888', fontSize: 11, width: 48 }}>
                 Seat {seat + 1}
                 {seat === config.heroSeatIndex && <span style={{ color: '#4a6fa5', marginLeft: 2 }}>(H)</span>}
@@ -302,6 +313,29 @@ export function SetupPanel({
                   clear
                 </button>
               )}
+              </div>
+              {/* Simulation style selector for this seat */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ color: '#666', fontSize: 10, width: 48 }}>style:</span>
+                <select
+                  value={currentStyle}
+                  onChange={e => setPlayerStyle(seat, e.target.value as PlayerStyle)}
+                  style={{
+                    flex: 1,
+                    fontSize: 11,
+                    padding: '2px 4px',
+                    background: '#1e1e2e',
+                    border: '1px solid #3a3a4e',
+                    borderRadius: 3,
+                    color: '#ccc',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {STYLE_OPTIONS.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           );
         })}

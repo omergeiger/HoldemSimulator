@@ -1,11 +1,15 @@
 import { useState, useCallback } from 'react';
 import type { GameState } from '../engine/types.js';
 import type { LegalAction } from '../engine/actionValidator.js';
+import type { PlayerStyle } from '../hooks/useGameState.js';
+import { getSimulatedAction } from '../engine/simulationStyles.js';
 
 interface ActionInputProps {
   gameState: GameState;
   legalActions: LegalAction[];
   onAction: (action: LegalAction) => void;
+  playerStyles?: PlayerStyle[];
+  equityResult?: Record<number, number> | null;
 }
 
 function computePotSizedBet(gameState: GameState): number {
@@ -28,7 +32,13 @@ function computePotSizedRaise(gameState: GameState): number {
   return potTotal + roundBets + callAmount;
 }
 
-export function ActionInput({ gameState, legalActions, onAction }: ActionInputProps) {
+export function ActionInput({
+  gameState,
+  legalActions,
+  onAction,
+  playerStyles = [],
+  equityResult = null,
+}: ActionInputProps) {
   const [betAmount, setBetAmount] = useState<string>('');
 
   const actingPlayer = gameState.actingPlayerIndex !== null
@@ -67,16 +77,17 @@ export function ActionInput({ gameState, legalActions, onAction }: ActionInputPr
     }
   }, [betIsValid, activeSizeAction, parsedBet, onAction]);
 
-  function simulateRandom() {
-    if (legalActions.length === 0) return;
-    const pick = legalActions[Math.floor(Math.random() * legalActions.length)];
-    if ((pick.type === 'bet' || pick.type === 'raise') && pick.minAmount !== undefined && pick.maxAmount !== undefined) {
-      const size = pick.minAmount + Math.floor(Math.random() * (pick.maxAmount - pick.minAmount + 1));
-      onAction({ type: pick.type, minAmount: size, maxAmount: size });
-    } else {
-      onAction(pick);
-    }
+  function simulateCurrentStyle() {
+    if (legalActions.length === 0 || !actingPlayer) return;
+    const seatIndex = actingPlayer.seatIndex;
+    const style: PlayerStyle = playerStyles[seatIndex] ?? 'Random';
+    const action = getSimulatedAction(style, legalActions, gameState, equityResult, seatIndex);
+    onAction(action);
   }
+
+  const actingStyle: PlayerStyle = actingPlayer
+    ? (playerStyles[actingPlayer.seatIndex] ?? 'Random')
+    : 'Random';
 
   const btnStyle = (enabled: boolean, color = '#4a6fa5'): React.CSSProperties => ({
     padding: '6px 14px',
@@ -222,18 +233,20 @@ export function ActionInput({ gameState, legalActions, onAction }: ActionInputPr
 
       <div style={{ marginTop: 8, borderTop: '1px solid #2a2a3e', paddingTop: 8 }}>
         <button
-          onClick={simulateRandom}
+          onClick={simulateCurrentStyle}
           style={{
             padding: '4px 12px',
             background: '#2a2a3e',
             border: '1px solid #4a4a6e',
             borderRadius: 6,
-            color: '#aaa',
+            color: '#ccc',
             cursor: 'pointer',
             fontSize: 12,
+            fontWeight: 'bold',
           }}
+          title={`Simulate using ${actingStyle} style`}
         >
-          Simulate (Random)
+          Simulate ({actingStyle})
         </button>
       </div>
     </div>
