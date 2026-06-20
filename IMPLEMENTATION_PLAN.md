@@ -108,7 +108,7 @@ This phase is evaluated manually. The goal is to confirm the UI correctly reflec
 
 ---
 
-## Phase 3 - Equity Engine
+## Phase 3 [IN PROGRESS] - Equity Engine
 
 ### Goal
 Implement Monte Carlo equity calculation running in a Web Worker and connect it to the Phase 2 UI equity panel. After this phase, the equity display is live, meeting NFR-1 (3s at 10,000 runs) and NFR-2 (±2% accuracy), without blocking the UI (NFR-4).
