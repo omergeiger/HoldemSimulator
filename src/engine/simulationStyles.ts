@@ -4,7 +4,7 @@
  * Four player styles:
  *   - Random: uniformly random choice among all legal actions; random legal bet size.
  *   - Passive: prefers call > check > fold; rarely raises (~10% raise probability).
- *   - Aggressive: heavily biased toward bet/raise (~70%); large sizing (prefer pot or all-in).
+ *   - Aggressive: heavily biased toward bet/raise (~75%); large sizing (prefer pot or all-in).
  *   - Nit: folds if cached equity for that seat is below the fold threshold (33%); calls otherwise.
  *         No separate equity calculation is triggered.
  *
@@ -103,10 +103,10 @@ function passiveAction(legalActions: LegalAction[]): LegalAction {
 }
 
 /**
- * Aggressive: heavily biased toward bet/raise (~70%); large sizing (pot or all-in).
+ * Aggressive: heavily biased toward bet/raise (~75%); large sizing (pot or all-in).
  *
  * When choosing to be aggressive: prefer all-in, else raise/bet at max size.
- * When not aggressive (30%): call or check or fold.
+ * When not aggressive (25%): call or check or fold.
  */
 function aggressiveAction(
   legalActions: LegalAction[],
@@ -122,7 +122,7 @@ function aggressiveAction(
 
   const aggressiveOption = raiseAction ?? betAction;
 
-  if (Math.random() < 0.70) {
+  if (Math.random() < 0.75) {
     // Aggressive: prefer all-in, then raise/bet at max size
     if (allInAction) return allInAction;
     if (aggressiveOption) {
