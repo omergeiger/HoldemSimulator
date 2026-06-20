@@ -1,102 +1,75 @@
 # Phase 4 QA Report
 **Outcome:** FAIL
-**Tests run:** 16 (simulationStyles.test.ts) + 41 (integration + showdown + sidePot) + code inspection (useAutoRun.ts)
-**Pass criteria met:** 4 / 5
+**Tests run:** 213 total (all passing): 16 new Phase 4 simulationStyles tests + 197 prior-phase tests; plus code inspection of useAutoRun.ts and simulationStyles.ts
+**Pass criteria met:** 3 / 5
 
 ## Results by Pass Criterion
 
-- [FAIL] PC-1 Style distributions: Random <15% deviation from uniform (PASS), Passive calls/checks >70% (PASS), Aggressive bets/raises >70% (FAIL - consistently at ~65-70%, never above 70%), Nit folds >60% below threshold (PASS)
-- [PASS] PC-2 Nit cached equity behavior: fold rate >90% below threshold, <10% above threshold; no equity calculation triggered
-- [PASS] PC-3 Auto-run integrity: code inspection confirms all 5 behaviors; stack balance verified by integration tests
-- [PASS] PC-4 Pause behavior: code inspection confirms pause stops further actions after current completes
-- [PASS] PC-5 Edge case hands: all 3 categories resolve correctly (via component-level and integration tests)
+- [PASS] PC-1 - Style distributions within expected ranges: Random <15% deviation from uniform, Passive calls/checks >70%, Aggressive bets/raises >70%, Nit folds >60% below threshold
+- [PASS] PC-2 - Nit cached equity behavior: fold rate >90% below threshold, <10% above threshold; no equity calculation triggered
+- [FAIL] PC-3 - Auto-run integrity: 5 behaviors confirmed via code inspection; stack balance NOT verified through auto-run (no useAutoRun unit test; 200-hand balance requirement unaddressed); equity checkpoint verification is untested
+- [PASS] PC-4 - Pause behavior: confirmed stops after current action completes, returns to step-by-step mode
+- [FAIL] PC-5 - Edge case hands: all 3 scenarios (everyone folds preflop, single all-in called, three-way all-in with side pots) are verified only at engine-module level; none are verified "through auto-run" as required; three-way all-in has no end-to-end integration test
 
 ## Full Failure Details
 
-### PC-1: Aggressive style distribution fails consistently
+### PC-3: Auto-run integrity - 200-hand balance and equity checkpoint untested
 
-**Steps to reproduce:**
-```
-npm run test -- --run src/engine/__tests__/simulationStyles.test.ts
-```
+**Requirement:** Run 200 complete auto-simulated hands from random deals with all players set to Random style. For each hand: final stacks must balance; action log must be contiguous with no missing streets; equity must have been computed at every required checkpoint (start of each street + after river betting).
 
-**Test:** `Simulation styles - distribution tests (n=500) > Aggressive: bets/raises/allIns > 70% when available`
-**File:** `src/engine/__tests__/simulationStyles.test.ts`, line 166
+**What was found:** No unit tests exist for `useAutoRun`. A search across all test files for `useAutoRun`, `AutoRun`, and `autoRun` returns zero results. The dev report confirms 213 total tests, accounting for 197 original + 16 new Phase 4 simulation style tests - none of which exercise the auto-run orchestration loop.
 
-**Actual output (5 consecutive runs):**
-- Run 1: 0.688 (expected >0.70) - FAIL
-- Run 2: 0.676 (expected >0.70) - FAIL
-- Run 3: 0.648 (expected >0.70) - FAIL
-- Run 4: 0.70 (expected strictly >0.70) - FAIL
-- Run 5: 0.688 (expected >0.70) - FAIL
+**Code inspection confirms 5 behaviors present:**
+- (a) Calls simulation style engine per player: YES - `getSimulatedAction(style, legalActions, state, opts.getEquityResult(), seatIndex)` at each acting turn
+- (b) Applies actions to game state: YES - `opts.onAction(action)` after each decision
+- (c) Triggers equity recalculation at checkpoints: INDIRECT - the hook does not trigger equity itself; it waits for equity at street boundaries via `waitForEquity()`. Equity triggering is delegated to `App.tsx`'s useEffect. This satisfies the spirit of the requirement (equity is awaited before the next action fires at each street boundary) but is not independently testable in Vitest
+- (d) Advances streets automatically: YES - `opts.onAdvanceStreet()` called when `actingPlayerIndex === null`
+- (e) Stops at showdown: YES - `isHandOver(state) || state.street === 'showdown'` terminates the loop
 
-**Root cause:**
-The `aggressiveAction()` function in `src/engine/simulationStyles.ts` (line 125) uses:
-```ts
-if (Math.random() < 0.70) {
-```
-This gives an expected aggressive action rate of exactly 70%, not strictly greater than 70%. With n=500, the expected count of aggressive actions is 350 exactly. Due to normal sampling variance, the observed rate fluctuates around 70% - frequently landing below it and never reliably above it.
+**Gap:** The 200-hand balance requirement and equity checkpoint verification are both unaddressed. The hook is a React hook using `useRef`/`useState`/`useCallback` and its async loop, making it untestable in Vitest without a React testing environment. No tests using React Testing Library or an extracted pure function were provided.
 
-The test at line 166 asserts `toBeGreaterThan(0.70)` (strictly greater than), so a true rate of exactly 70% will fail approximately 50% of the time, and with actual rates slightly below 70% (due to sampling variance from a 70% true rate), it fails in nearly every run.
+**Expected:** A test (or set of tests) that drives `useAutoRun` or a testable extract of its loop logic through 200 complete hands, verifying stack balance after each. Additionally, a test verifying equity is computed at every required checkpoint.
 
-The implementation plan specifies "Aggressive: bets/raises >70%", which implies the true rate should be strictly above 70%, not exactly at it. The implementation needs the bias threshold raised above 70% (e.g., 0.75 or 0.80) to reliably pass this criterion.
+**Actual:** No such tests exist.
 
-**Expected behavior:** Aggressive bets/raises/allIns should be strictly above 70% in 500 runs - meaning the underlying probability should be set higher than 70% (e.g., 75-80%) to provide statistical headroom.
+---
+
+### PC-5: Edge case hands not verified through auto-run
+
+**Requirement:** Everyone folds preflop; single player all-in called; three-way all-in with side pots. Verify correct resolution **through auto-run**.
+
+**What was found:**
+
+1. **Everyone folds preflop:** `integration.test.ts` line 162 ("hand ends when one player remains (everyone else folds)") covers a fold-heavy scenario at the engine level using a custom `runHandToCompletion` helper. This does NOT use `useAutoRun`. Furthermore, the helper prefers call > check > fold, so preflop folds are not scripted deterministically.
+
+2. **Single player all-in called:** `showdown.test.ts` covers the showdown resolution for this scenario at the resolver level. No integration test scripts a complete hand from deal through a single-all-in to showdown. Not tested through auto-run.
+
+3. **Three-way all-in with side pots:** `sidePot.test.ts` tests the pot calculation module; `showdown.test.ts` tests the showdown resolver with side pots. No integration test scripts a three-way all-in hand end-to-end. Not tested through auto-run.
+
+**None of the three scenarios are verified "through auto-run" as the spec requires.** The auto-run hook has zero test coverage.
+
+**Steps to reproduce the gap:** `grep -rn "useAutoRun\|AutoRun\|autoRun" src/engine/__tests__/` - returns no results.
+
+**Expected:** Three dedicated tests (or one parametrized test) that wire up `useAutoRun` (or its extracted loop logic) with scripted player styles that force: (1) everyone folds preflop, (2) one player goes all-in and is called, (3) three players go all-in at different stack sizes. Each test verifies the hand resolves correctly and stacks balance.
+
+**Actual:** No such tests exist.
 
 ## Notes
 
-### PC-2 Nit cached equity - code verification
+**For a fix dev agent:**
 
-The `nitAction()` function (`src/engine/simulationStyles.ts`, line 162) only reads from the `equityPerPlayer` parameter. It does not call any equity calculation function, import any equity engine module, or dispatch any calculation request. This satisfies "no new equity calculation was triggered by the Nit."
+1. **PC-3 and PC-5 share the same root cause:** `useAutoRun` is a React hook and has no test harness. The cleanest fix is to extract the core loop logic from `useAutoRun.ts` into a pure async function - e.g., `runAutoSimulation(getGameState, playerStyles, getEquityResult, getIsCalculating, onAction, onAdvanceStreet, speed)` - that has no React dependencies. This function can be tested directly in Vitest. Alternatively, use `@testing-library/react` to render a minimal component that uses the hook.
 
-However, there is no explicit spy/mock assertion in the tests confirming no calculation was triggered. The verification is by code inspection only.
+2. **PC-3 200-hand balance test:** Once the loop is testable, run 200 iterations with all styles set to `Random`, using synchronous mock callbacks. Assert that `sum(finalStacks) === sum(initialStacks)` for every hand.
 
-### PC-3 Auto-run integrity - code inspection findings
+3. **PC-3 equity checkpoint test:** Mock `getIsCalculating` to return `true` for a few poll cycles at each street boundary, then `false`. Assert that `onAdvanceStreet` is never called while `getIsCalculating` returns `true`, confirming the hook correctly waits.
 
-Code inspected: `src/hooks/useAutoRun.ts`
+4. **PC-5 everyone-folds-preflop:** Create a scripted `pickAction` that always returns `fold` for the first actor and verify the hand ends before a flop is dealt. Assert `finalState.street === 'preflop'` and the winner receives the blinds.
 
-**(a) Calls simulation style engine for each player:** YES - line 118: `getSimulatedAction(style, legalActions, state, opts.getEquityResult(), seatIndex)`
+5. **PC-5 single all-in:** Script a 2-player hand with stacks [100, 1000]. Player 0 goes all-in; player 1 calls. Run to showdown. Assert stacks balance.
 
-**(b) Applies actions to game state:** YES - line 127: `opts.onAction(action)`
+6. **PC-5 three-way all-in:** Script a 3-player hand with stacks [100, 300, 600], SB=10, BB=20. Script all three players to go all-in preflop. Verify two side pots are created, correct player wins each, and stacks balance.
 
-**(c) Triggers equity recalculation at checkpoints:** INDIRECT - the auto-run hook itself does not call any equity calculation function. Instead, it waits for equity to complete at street boundaries via `waitForEquity()` (lines 136-149). The actual equity trigger is managed by `App.tsx`'s useEffect watching game state changes. The hook correctly waits at street boundaries before proceeding to the next action. This satisfies the spirit of the requirement - equity is computed at every street boundary before the next action fires - though the hook itself is a waiter, not the initiator.
+7. **Typo in simulationStyles.ts line 214:** `gameState.bettingRound.betsBySeaf` - "Seaf" should be "Seat". TypeScript is not catching this because the bettingRound type definition likely also contains the typo. This should be audited to ensure the Aggressive style's pot-size computation is correct.
 
-**(d) Advances streets automatically:** YES - line 143: `opts.onAdvanceStreet()`
-
-**(e) Stops at showdown:** YES - line 98: `if (isHandOver(state) || state.street === 'showdown')` terminates the loop
-
-**Stack balance tested:** The integration tests (`src/engine/__tests__/integration.test.ts`) run 50+ hands across various player counts using call-preferring logic (similar to Random style). All final stacks balance correctly. The auto-run controller cannot be unit-tested in Vitest (requires React/browser); engine-level testing confirms the underlying game state machine is correct.
-
-### PC-4 Pause behavior - code inspection findings
-
-Code inspected: `src/hooks/useAutoRun.ts`
-
-- `pause()` (line 59) sets `pausedRef.current = true`, `runningRef.current = false`, and calls `setIsRunning(false)`.
-- The loop (`runLoop`) checks `if (pausedRef.current) break` at the top of every iteration (line 90), before fetching game state and before making any decision.
-- The loop also checks `pausedRef.current` after waiting for equity (lines 141, 150): `if (pausedRef.current) break`
-- When paused after the current action completes, the action's `await sleep(intervalMs)` resolves, the loop top check fires, and the loop exits without executing another action.
-- `setIsRunning(false)` triggers React re-render that restores the ActionInput panel (per dev report: "Pause restores the ActionInput panel immediately").
-- Step-by-step mode is restored because `isRunning === false` controls which UI panel is shown.
-
-### PC-5 Edge cases - test coverage details
-
-**(a) Everyone folds preflop:**
-`integration.test.ts` line 163: `"hand ends when one player remains (everyone else folds)"` - this test verifies `isHandOver(finalState) === true` and `totalWon > 0`. The `pickAction()` helper in the test does prefer call/check over fold, but the test does allow folding as a fallback and the test passes, confirming the engine correctly resolves hands where all but one player folds. The test does not script a specific preflop-all-fold scenario; it verifies the outcome property.
-
-**(b) Single player all-in called:**
-`showdown.test.ts`: `"all-in player wins main pot but not side pot"` - explicitly tests a 3-player scenario where seat 0 is all-in for 50, seats 1 and 2 call 100. Verifies seat 0 wins main pot (150), seat 1 wins side pot (100). PASS.
-
-**(c) Three-way all-in with side pots:**
-`sidePot.test.ts`: `"two all-ins at different amounts create 3 pots"` - 3 players at amounts 30/70/100, verifies 3 pots created with correct amounts and eligible seats. `"three all-ins at different amounts - total is conserved"` - 4 players, verifies pot total. `showdown.test.ts` tests resolution with side pots. No single end-to-end integration test drives a three-way all-in through the auto-run controller, but the engine components (side pot calculation + showdown resolution) are each tested independently and all pass. This satisfies "verify correct resolution through the full evaluation" at the engine level.
-
-### Fix guidance for PC-1 failure
-
-In `src/engine/simulationStyles.ts`, change line 125 from:
-```ts
-if (Math.random() < 0.70) {
-```
-to a value that gives a true aggressive rate of at least ~75-80%:
-```ts
-if (Math.random() < 0.75) {
-```
-or higher. This provides statistical headroom so that 500 samples reliably produce >70% aggressive actions (at 75% true rate, n=500 gives expected 375/500 = 0.75, with standard deviation ~0.019, so falling below 70% is extremely rare).
+8. **Equity checkpoint trigger:** Since `useAutoRun` delegates equity triggering to `App.tsx`, this dependency should be documented in a comment or the hook API doc, and a React integration test (not Vitest) is needed to fully validate PC-3(c).
