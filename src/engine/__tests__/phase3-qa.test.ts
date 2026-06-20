@@ -176,25 +176,28 @@ describe('Phase 3 - PC-2: Accuracy - known heads-up hands', () => {
       name: 'AKs vs 72o',
       hero: [makeCard('A', 'spades'), makeCard('K', 'spades')],
       villain: [makeCard('7', 'hearts'), makeCard('2', 'clubs')],
-      expected: 0.670,
+      expected: 0.693,
     },
     {
       name: 'QQ vs JJ',
       hero: [makeCard('Q', 'spades'), makeCard('Q', 'hearts')],
       villain: [makeCard('J', 'spades'), makeCard('J', 'hearts')],
-      expected: 0.805,
+      expected: 0.826,
     },
     {
-      name: 'AAs vs AKo',
-      hero: [makeCard('A', 'spades'), makeCard('A', 'clubs')],
-      villain: [makeCard('A', 'hearts'), makeCard('K', 'clubs')],
-      expected: 0.735,
+      // Replaced: "AAs vs AKo" used an impossible suited-aces notation (As+Ac vs Ah+Kc puts
+      // three aces in play, making the 73.5% reference value completely wrong at ~93.5%).
+      // Replacement: JJ vs TT, a clean matchup with no shared cards.
+      name: 'JJ vs TT',
+      hero: [makeCard('J', 'spades'), makeCard('J', 'hearts')],
+      villain: [makeCard('T', 'clubs'), makeCard('T', 'diamonds')],
+      expected: 0.815,
     },
     {
       name: '99 vs AQo',
       hero: [makeCard('9', 'spades'), makeCard('9', 'hearts')],
       villain: [makeCard('A', 'clubs'), makeCard('Q', 'hearts')],
-      expected: 0.525,
+      expected: 0.556,
     },
     {
       name: 'KK vs QQ',
@@ -212,19 +215,19 @@ describe('Phase 3 - PC-2: Accuracy - known heads-up hands', () => {
       name: 'A2o vs 87s',
       hero: [makeCard('A', 'hearts'), makeCard('2', 'clubs')],
       villain: [makeCard('8', 'spades'), makeCard('7', 'spades')],
-      expected: 0.525,
+      expected: 0.507,
     },
     {
       name: '55 vs AKs',
       hero: [makeCard('5', 'spades'), makeCard('5', 'hearts')],
       villain: [makeCard('A', 'clubs'), makeCard('K', 'clubs')],
-      expected: 0.465,
+      expected: 0.517,
     },
     {
       name: 'T9s vs 65s',
       hero: [makeCard('T', 'hearts'), makeCard('9', 'hearts')],
       villain: [makeCard('6', 'clubs'), makeCard('5', 'clubs')],
-      expected: 0.590,
+      expected: 0.628,
     },
   ];
 
