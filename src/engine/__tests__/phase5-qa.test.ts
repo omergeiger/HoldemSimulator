@@ -320,7 +320,6 @@ describe('PC-2: Branch correctness - card state', () => {
     snapshots2.push(captureActionSnapshot(s));
 
     // Create branch at start of turn
-    const branchAtIndex = s.actionLog.length - 1; // branch before last action (or at turn start)
     // Find a valid snapshot to branch at
     const branchSnap = snapshots2[snapshots2.length - 1];
     const branchIndex = branchSnap.actionLogIndex;
@@ -525,9 +524,6 @@ describe('PC-4: Return-to-original', () => {
   it('restores game state to original at branch point after 4 branch actions', () => {
     const { state: turnStart, snapshots } = buildHandToTurn(5);
 
-    // Record the original pot total and log length
-    const originalPotTotal = turnStart.pots.reduce((sum, p) => sum + p.amount, 0);
-
     // Play 4 more actions on the original turn to establish the "full original log"
     const snapshots2 = [...snapshots];
     let originalState = turnStart;
@@ -690,7 +686,6 @@ describe('PC-5: Session storage round-trip', () => {
     });
 
     const snapshots: ActionSnapshot[] = [];
-    const cardStateSnap = captureCardState(state);
 
     // Capture initial snapshot
     snapshots.push(captureActionSnapshot(state));
