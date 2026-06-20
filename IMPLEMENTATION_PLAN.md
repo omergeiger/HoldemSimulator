@@ -139,7 +139,7 @@ Implement Monte Carlo equity calculation running in a Web Worker and connect it 
 
 ---
 
-## Phase 4 [IN PROGRESS] - Simulation Styles and Playback Controls
+## Phase 4 [QA] - Simulation Styles and Playback Controls
 
 ### Goal
 Implement the four simulated player styles, connect them to the action input panel, and deliver full auto-run playback with speed control. After this phase, UC-3 (step-through random) and UC-4 (full auto-simulation) are fully operable.
