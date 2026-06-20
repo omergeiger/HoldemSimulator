@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import type { GameState, Card, Street } from '../engine/types.js';
+import type { GameState, Card, Street, EquitySnapshot } from '../engine/types.js';
 import type { GameConfig } from '../engine/gameEngine.js';
 import type { LegalAction } from '../engine/actionValidator.js';
 import {
@@ -43,7 +43,7 @@ export type GameStateManager = {
   setConfig: (cfg: SetupConfig) => void;
   dealRandom: () => void;
   resetHand: () => void;
-  applyPlayerAction: (action: LegalAction) => void;
+  applyPlayerAction: (action: LegalAction, getEquitySnapshot?: () => EquitySnapshot) => void;
   advanceToNextStreet: () => void;
   overrideCommunityCard: (communityCardIndex: number, newCard: Card) => void;
   overrideHoleCard: (seatIndex: number, cardIndex: 0 | 1, newCard: Card) => void;
@@ -145,11 +145,21 @@ export function useGameState(): GameStateManager {
     setMode('setup');
   }, [gameState, streetSnapshots]);
 
-  const applyPlayerAction = useCallback((action: LegalAction) => {
+  const applyPlayerAction = useCallback((action: LegalAction, getEquitySnapshot?: () => EquitySnapshot) => {
     setGameState(prev => {
       if (!prev || prev.actingPlayerIndex === null) return prev;
       const seatIndex = prev.players[prev.actingPlayerIndex].seatIndex;
       const next = applyAction(prev, seatIndex, action);
+
+      // If this was a fold action and a snapshot provider is available,
+      // embed the equity snapshot into the last action log entry.
+      if (action.type === 'fold' && getEquitySnapshot) {
+        const snapshot = getEquitySnapshot();
+        const lastEntry = next.actionLog[next.actionLog.length - 1];
+        if (lastEntry && lastEntry.actionType === 'fold' && lastEntry.seatIndex === seatIndex) {
+          next.actionLog[next.actionLog.length - 1] = { ...lastEntry, equitySnapshot: snapshot };
+        }
+      }
 
       if (isHandOver(next)) {
         const w = getWinners(next);

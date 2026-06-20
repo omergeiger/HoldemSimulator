@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useGameState } from './hooks/useGameState.js';
+import { useEquity, getEquityTrigger } from './hooks/useEquity.js';
 import { Table } from './components/Table.js';
 import { EquityPanel } from './components/EquityPanel.js';
 import { ActionLog } from './components/ActionLog.js';
@@ -7,7 +8,7 @@ import { ActionInput } from './components/ActionInput.js';
 import { SetupPanel } from './components/SetupPanel.js';
 import { PlaybackControls } from './components/PlaybackControls.js';
 import { ShowdownDisplay } from './components/ShowdownDisplay.js';
-import type { Card } from './engine/types.js';
+import type { Card, GameState } from './engine/types.js';
 
 export default function App() {
   const {
@@ -25,6 +26,26 @@ export default function App() {
   } = useGameState();
 
   const [showSetup, setShowSetup] = useState(true);
+
+  // Equity engine - default 10,000 samples
+  const { latestResult, isCalculating, recalculate, buildSnapshot } = useEquity(gameState);
+
+  // Track the previous game state to detect trigger transitions
+  const prevGameStateRef = useRef<GameState | null>(null);
+
+  useEffect(() => {
+    const prevState = prevGameStateRef.current;
+    const nextState = gameState;
+
+    const trigger = getEquityTrigger(prevState, nextState);
+
+    if (trigger !== null && nextState) {
+      // Equity trigger fires: dispatch a fresh calculation
+      recalculate();
+    }
+
+    prevGameStateRef.current = nextState;
+  }, [gameState, recalculate]);
 
   function getAllAssignedCards(): Card[] {
     if (!gameState) return [];
@@ -59,6 +80,11 @@ export default function App() {
 
   function handleCommunityCardChange(index: number, card: Card) {
     overrideCommunityCard(index, card);
+  }
+
+  // Wrap applyPlayerAction to inject equity snapshot on fold
+  function handlePlayerAction(action: import('./engine/actionValidator.js').LegalAction) {
+    applyPlayerAction(action, buildSnapshot);
   }
 
   return (
@@ -193,7 +219,7 @@ export default function App() {
                 <ActionInput
                   gameState={gameState}
                   legalActions={legalActions}
-                  onAction={applyPlayerAction}
+                  onAction={handlePlayerAction}
                 />
               )}
 
@@ -234,6 +260,10 @@ export default function App() {
               <EquityPanel
                 players={gameState.players}
                 foldedSeats={foldedSeats}
+                equityResult={latestResult}
+                isCalculating={isCalculating}
+                onRecalculate={recalculate}
+                actionLog={gameState.actionLog}
               />
               <div style={{ flex: 1, minHeight: 200 }}>
                 <ActionLog

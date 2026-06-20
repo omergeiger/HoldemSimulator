@@ -7,6 +7,7 @@ export default defineConfig({
   optimizeDeps: {
     include: ['pokersolver'],
   },
+  // @ts-ignore - vitest extends vite config but types aren't merged in this vite version
   test: {
     globals: true,
     environment: 'node',

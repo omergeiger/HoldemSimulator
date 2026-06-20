@@ -130,18 +130,6 @@ function isBettingRoundComplete(state: GameState): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Blind-safe pot initialization
-// ---------------------------------------------------------------------------
-
-function buildInitialPot(amount: number, playerCount: number): Pot {
-  return {
-    amount,
-    eligibleSeats: Array.from({ length: playerCount }, (_, i) => i),
-    label: 'main',
-  };
-}
-
-// ---------------------------------------------------------------------------
 // initializeGame
 // ---------------------------------------------------------------------------
 
