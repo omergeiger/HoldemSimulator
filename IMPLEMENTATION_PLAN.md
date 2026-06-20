@@ -178,7 +178,7 @@ Implement the four simulated player styles, connect them to the action input pan
 
 ---
 
-## Phase 5 [QA] - Branching and Session Storage
+## Phase 5 [COMPLETE] - Branching and Session Storage
 
 ### Goal
 Implement the state branching system (FR-5.x) and session storage persistence (NFR-7). After this phase, the simulator can fork at any point in the action log, explore an alternative line independently (with its own card state), and return to the original. State survives page refresh. UC-2 (Explore Alternative Line) is fully operable.
