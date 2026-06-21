@@ -231,6 +231,88 @@ End-to-end validation of the complete product against all Non-Functional Require
 
 ---
 
+## Phase 7 [IN PROGRESS] - CLI Mode
+
+### Goal
+Deliver a functionally equivalent command-line interface that exercises the same engine pipeline as the React UI - setup, manual step-through, auto-simulation, equity calculation, and branching - without any browser or React dependency. After this phase, the simulator is fully operable from a terminal via `node cli.js` (or `npx ts-node src/cli/index.ts`). Target users: developers running headless simulations, CI pipelines, and users without a browser.
+
+### Scope constraint
+The CLI re-uses all existing engine modules unchanged (`gameEngine`, `actionValidator`, `simulationStyles`, `autoRun`, `equity`, `branchController`). No engine logic is duplicated or modified. The CLI is a new I/O layer only.
+
+### Deliverables
+
+- **Entry point:** `src/cli/index.ts` - the executable entry point. Parses command-line arguments and routes to the appropriate CLI mode. Invoked as `node --loader ts-node/esm src/cli/index.ts <args>` or built to `dist/cli.js`. Must include a `#!/usr/bin/env node` sheathe and be executable.
+
+- **CLI modes (three subcommands):**
+  1. **`interactive`** (default if no subcommand given): REPL-style step-by-step play. Prompts for actions using `readline`. Mirrors the UI's manual step-through and auto-run capabilities.
+  2. **`sim`**: Headless auto-simulation. Runs one complete hand from a given config (or random defaults) using per-seat styles, prints the result summary, and exits. No interaction required.
+  3. **`equity`**: Calculates and prints equity for a given hand configuration (hero cards, optional opponent cards, optional board) using the Monte Carlo engine. Exits after printing results.
+
+- **`interactive` mode features (mirrors UI capabilities):**
+  - Setup: configure player count, stacks, blinds, hero seat, dealer seat, and optionally set hole cards for any seat before the hand starts. Accept setup via CLI flags or via interactive prompts.
+  - Deal: deal a random hand (equivalent to "Deal Random Hand" button).
+  - Display: after each action, print the current game state to stdout: street, community cards, pot total, per-player status (seat, position, stack, folded/all-in, hole cards for hero seat, face-down indicator for others), and available legal actions.
+  - Manual step: prompt the acting player's seat/position for an action. Accept input as `f` (fold), `ch` (check), `c` (call), `b <amount>` (bet), `r <amount>` (raise), `a` (all-in).
+  - Auto-step: command `auto` triggers a single simulated action for the current player using their assigned style.
+  - Auto-run: command `autorun` runs the hand to completion using all players' assigned styles, printing each action as it fires. Equivalent to the UI's auto-run button.
+  - Per-seat style assignment: command `style <seat> <Random|Passive|Aggressive|Nit>` sets a player's style at any time.
+  - Equity display: after each street's betting round completes (or on demand via command `eq`), run the equity engine synchronously (not in a Web Worker - Node environment) and print per-seat equity percentages. Re-uses `runMonteCarloAccurate` from `src/engine/equity.ts` directly.
+  - Branching: command `branch <action_log_index> <action>` creates a branch at the specified action log index with the given replacement action. Command `original` returns to the original line. Branch line entries are printed with a `[BRANCH]` prefix in the action log display.
+  - Showdown: on hand completion, print winner(s), pot amounts won, and final stacks. Offer `again` (new hand with same config) or `quit`.
+  - Reset: command `reset` returns to setup.
+
+- **`sim` subcommand:**
+  - Accepts flags: `--players <n>` (default 6), `--stacks <n>` (uniform, default 1000), `--sb <n>` (default 5), `--bb <n>` (default 10), `--dealer <seat>` (default 0), `--hero <seat>` (default 0), `--style <seat:style,...>` (e.g. `--style 0:Nit,1:Aggressive`), `--hands <n>` (number of hands to run, default 1), `--seed <n>` (optional RNG seed placeholder; document that full seeding is not implemented but the flag is reserved).
+  - For each hand: runs `runAutoSimulationHand` to completion, then prints a one-line result: `Hand N: winner=Seat<X> pot=<Y> actions=<Z>`.
+  - After all hands: prints aggregate summary - total hands run, average pot size, average action count per hand.
+  - Exit code 0 on success.
+
+- **`equity` subcommand:**
+  - Accepts flags: `--hero <rank><suit>,<rank><suit>` (e.g. `--hero Ah,Kd`), `--opponent <rank><suit>,<rank><suit>` (repeatable, for each opponent), `--board <card,...>` (0-5 community cards), `--players <n>` (total players including hero, default 2), `--samples <n>` (default 10000).
+  - Card format: rank is `2-9`, `T`, `J`, `Q`, `K`, `A`; suit is `h`, `d`, `c`, `s`. Example: `Ah` = Ace of hearts.
+  - Runs `runMonteCarloAccurate` directly (synchronous in Node), prints per-seat equity as percentages to 1 decimal place.
+  - Exit code 0 on success, 1 on invalid card input.
+
+- **Display helpers (`src/cli/display.ts`):** Pure formatting functions for printing game state, action log, equity results, and legal action menus to stdout. No side effects beyond writing to stdout. These are importable by tests.
+
+- **Argument parser (`src/cli/args.ts`):** Parses `process.argv` for the three subcommands and their flags. Returns a typed config object. No external CLI framework dependency - use plain argument parsing. Must handle missing/invalid arguments gracefully with a clear usage message and exit code 1.
+
+- **No new engine code:** All game logic comes from existing engine modules. The CLI imports them; it does not copy or re-implement them.
+
+- **Build integration:** Add `cli` build target to `vite.config.ts` (or a separate `tsconfig.cli.json` + `esbuild` script) that produces `dist/cli.js` as a CommonJS or ESM bundle runnable with `node dist/cli.js`. Add `"cli": "node dist/cli.js"` and `"build:cli": "<build command>"` scripts to `package.json`. The existing `npm run build` (browser) must not be broken.
+
+### Test Evaluation Framework
+
+All tests are automated (Vitest). No browser required. Tests import display helpers and simulation logic directly; they do not spawn child processes except for the integration smoke test.
+
+- **Unit: display helpers** - Import `src/cli/display.ts`. Call each formatting function with a known game state and assert the returned string contains expected substrings: street label, community card notation, correct pot amount, seat positions, `[HERO]` marker on hero seat, `[BRANCH]` prefix on branch entries, equity percentages formatted to 1 decimal place.
+
+- **Unit: argument parser** - Import `src/cli/args.ts`. Parse a representative set of argv arrays for each subcommand. Assert the returned config object has the expected field values. Assert that missing required args produce an error object (not a thrown exception) with a non-empty message. Assert that unknown subcommands produce an error.
+
+- **Unit: interactive mode - action dispatch** - Import `src/cli/interactive.ts` (or the relevant function). Given a game state and input string `"b 50"`, assert it returns `{ type: 'bet', minAmount: 50, maxAmount: 50 }`. Test all input aliases: `f` -> fold, `ch` -> check, `c` -> call, `a` -> allIn. Test invalid input returns a parse error with a helpful message. Test that `branch 3 f` parses as a branch command at index 3 with fold action. Test that `style 2 Aggressive` parses as a style assignment for seat 2.
+
+- **Unit: equity subcommand** - Import the equity handler function. Pass a config with hero `Ah Kd`, no opponents, 2 players, 1000 samples. Assert the result object contains `equityBySeaf` with 2 entries, each a number in [0, 1], summing to approximately 1.0 (within 0.01 tolerance).
+
+- **Integration: full `sim` hand** - Call `runAutoSimulationHand` with default 6-player config, all-Random styles. Assert the result has `hitIterationLimit === false`, `finalState.street === 'showdown'`, and the sum of all player stacks equals the sum of initial stacks. Run 10 times; assert all 10 pass.
+
+- **Integration: interactive flow (unit-level)** - Import the interactive session handler. Create a mock readline interface that feeds a scripted sequence of inputs: setup a 3-player hand, play `c` (call), `ch` (check), `autorun`. Assert the final state returned has `street === 'showdown'` and balanced stacks.
+
+- **Integration: branch flow** - Script a 3-player hand to the flop (preflop actions all `c`/`ch`). Issue `branch 2 f` (branch at action index 2, replacing with fold). Assert the returned state is in branched mode with `branchState.branched === true`. Issue `original`. Assert the state is back to the original line at the branch point.
+
+- **Smoke test: build artifact** - Run `npm run build:cli` and assert `dist/cli.js` exists. Run `node dist/cli.js equity --hero Ah,Kd --players 2 --samples 100` as a child process and assert exit code is 0 and stdout contains `%`.
+
+### Pass Criteria
+- All display helper unit tests pass.
+- All argument parser unit tests pass.
+- All action dispatch unit tests pass.
+- Equity subcommand unit test passes (result sums to ~1.0).
+- All 10 integration sim hands balance (stacks conservation).
+- Interactive flow integration test reaches showdown with balanced stacks.
+- Branch flow integration test: branch created and original restored correctly.
+- Smoke test: `dist/cli.js` exists after build, equity subcommand exits 0 with `%` in output.
+
+---
+
 ## Summary
 
 | Phase | Goal | Key Deliverable | First Operable Capability |
@@ -241,6 +323,7 @@ End-to-end validation of the complete product against all Non-Functional Require
 | 4 | Simulation Styles + Playback | 4 player styles, auto-run, speed control | UC-3, UC-4 (full auto-simulation) |
 | 5 | Branching + Session Storage | Per-line card state, branch controller, session persistence | UC-2 (explore alternative line) |
 | 6 | Integration + Polish | Full NFR validation, cross-browser | Release-ready v1 |
+| 7 | CLI Mode | Terminal interface, headless sim, equity calculator | Full simulator without browser |
 
 ---
 
