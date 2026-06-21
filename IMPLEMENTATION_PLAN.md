@@ -231,7 +231,7 @@ End-to-end validation of the complete product against all Non-Functional Require
 
 ---
 
-## Phase 7 [IN PROGRESS] - CLI Mode
+## Phase 7 [QA] - CLI Mode
 
 ### Goal
 Deliver a functionally equivalent command-line interface that exercises the same engine pipeline as the React UI - setup, manual step-through, auto-simulation, equity calculation, and branching - without any browser or React dependency. After this phase, the simulator is fully operable from a terminal via `node cli.js` (or `npx ts-node src/cli/index.ts`). Target users: developers running headless simulations, CI pipelines, and users without a browser.
