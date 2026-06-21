@@ -1,0 +1,129 @@
+/**
+ * sim.ts - Headless sim subcommand handler.
+ *
+ * Runs one or more complete hands using runAutoSimulationHand and prints results.
+ */
+
+import type { SimConfig } from './args.js';
+import type { PlayerStyle } from '../engine/simulationStyles.js';
+import { initializeGame } from '../engine/gameEngine.js';
+import { getWinners } from '../engine/gameEngine.js';
+import { runAutoSimulationHand } from '../engine/autoRun.js';
+import { advanceStreet } from '../engine/gameEngine.js';
+import { isHandOver } from '../engine/gameEngine.js';
+import { formatSimHandResult, formatSimSummary } from './display.js';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface SimHandResult {
+  handNumber: number;
+  winners: Array<{ seatIndex: number; potWon: number }>;
+  pot: number;
+  actionCount: number;
+  balanced: boolean;
+}
+
+export interface SimResult {
+  ok: true;
+  hands: SimHandResult[];
+  summary: string;
+}
+
+export interface SimError {
+  ok: false;
+  message: string;
+}
+
+// ---------------------------------------------------------------------------
+// Main sim handler
+// ---------------------------------------------------------------------------
+
+export function runSimCommand(config: SimConfig): SimResult | SimError {
+  const initialStacks = Array.from({ length: config.players }, () => config.stacks);
+  const totalInitialChips = initialStacks.reduce((a, b) => a + b, 0);
+
+  const results: SimHandResult[] = [];
+  const lines: string[] = [];
+
+  for (let handNum = 1; handNum <= config.hands; handNum++) {
+    // Initialize a new hand
+    const initialState = initializeGame({
+      playerCount: config.players,
+      stacks: [...initialStacks],
+      smallBlind: config.sb,
+      bigBlind: config.bb,
+      dealerSeatIndex: config.dealer % config.players,
+      heroSeatIndex: config.hero % config.players,
+    });
+
+    // Build player styles array
+    const playerStyles: PlayerStyle[] = Array.from(
+      { length: config.players },
+      (_, seat) => config.styles[seat] ?? 'Random'
+    );
+
+    // Run the hand
+    const { finalState, actionCount, hitIterationLimit } = runAutoSimulationHand(
+      initialState,
+      { playerStyles, equityPerPlayer: null }
+    );
+
+    if (hitIterationLimit) {
+      return { ok: false, message: `Hand ${handNum}: hit iteration limit - possible infinite loop` };
+    }
+
+    // Advance to showdown if not already there
+    let endState = finalState;
+    if (!isHandOver(endState) || endState.street !== 'showdown') {
+      // Try to advance streets until showdown
+      let safetyLimit = 10;
+      while (!isHandOver(endState) && endState.street !== 'showdown' && safetyLimit > 0) {
+        endState = advanceStreet(endState);
+        safetyLimit--;
+      }
+    }
+
+    // Get winners
+    let winners: Array<{ seatIndex: number; potWon: number }>;
+    try {
+      winners = getWinners(endState);
+    } catch {
+      winners = [];
+    }
+
+    // Calculate pot
+    const pot = endState.pots.reduce((sum, p) => sum + p.amount, 0) +
+      Object.values(endState.bettingRound.betsBySeaf).reduce((s: number, v: number) => s + v, 0);
+
+    // Note: after getWinners, chips are awarded to winners, so check final stacks
+    const chipsAfterAward = endState.players.reduce((s, p) => s + p.stack, 0);
+    const balanced = Math.abs(chipsAfterAward - totalInitialChips) <= 1; // allow 1 chip rounding
+
+    const handResult: SimHandResult = {
+      handNumber: handNum,
+      winners,
+      pot,
+      actionCount,
+      balanced,
+    };
+
+    results.push(handResult);
+
+    const line = formatSimHandResult(handNum, winners, pot, actionCount);
+    lines.push(line);
+    process.stdout.write(line + '\n');
+  }
+
+  // Aggregate stats
+  const totalPot = results.reduce((s, r) => s + r.pot, 0);
+  const avgPot = results.length > 0 ? totalPot / results.length : 0;
+  const totalActions = results.reduce((s, r) => s + r.actionCount, 0);
+  const avgActions = results.length > 0 ? totalActions / results.length : 0;
+
+  const summary = formatSimSummary(results.length, avgPot, avgActions);
+  process.stdout.write(summary + '\n');
+
+  return { ok: true, hands: results, summary };
+}

@@ -1,0 +1,641 @@
+/**
+ * interactive.ts - Interactive REPL logic for the CLI.
+ *
+ * Exports pure functions (testable without Node I/O):
+ *   - parseActionInput(input, legalActions): parse user action input
+ *   - parseCommandInput(input): parse non-action commands
+ *
+ * Also exports runInteractiveSession(config) for the full readline-driven REPL.
+ */
+
+import type { GameState } from '../engine/types.js';
+import type { LegalAction } from '../engine/actionValidator.js';
+import type { BranchState, ActionSnapshot } from '../engine/types.js';
+import type { PlayerStyle } from '../engine/simulationStyles.js';
+import type { InteractiveConfig } from './args.js';
+import { getLegalActions } from '../engine/actionValidator.js';
+import {
+  initializeGame, applyAction, advanceStreet, isHandOver, getWinners,
+} from '../engine/gameEngine.js';
+import { runAutoSimulationHand } from '../engine/autoRun.js';
+import { runMonteCarloAccurate } from '../engine/equity.js';
+import {
+  createInitialBranchState, createBranch, returnToOriginal,
+  captureActionSnapshot,
+} from '../engine/branchController.js';
+import {
+  formatGameState, formatActionLog, formatEquity, formatShowdown,
+} from './display.js';
+
+// ---------------------------------------------------------------------------
+// Action input parsing
+// ---------------------------------------------------------------------------
+
+export interface ActionParseResult {
+  ok: true;
+  action: LegalAction;
+}
+
+export interface ActionParseError {
+  ok: false;
+  message: string;
+}
+
+/**
+ * Parse a user action input string against the current legal actions.
+ *
+ * Accepted formats:
+ *   f          -> fold
+ *   ch         -> check
+ *   c          -> call
+ *   b <amount> -> bet
+ *   r <amount> -> raise
+ *   a          -> all-in
+ */
+export function parseActionInput(
+  input: string,
+  legalActions: LegalAction[]
+): ActionParseResult | ActionParseError {
+  const trimmed = input.trim().toLowerCase();
+  const parts = trimmed.split(/\s+/);
+  const cmd = parts[0] ?? '';
+
+  const hasType = (type: string) => legalActions.some(a => a.type === type);
+  const findAction = (type: string) => legalActions.find(a => a.type === type);
+
+  switch (cmd) {
+    case 'f':
+    case 'fold': {
+      if (!hasType('fold')) return { ok: false, message: 'Fold is not a legal action right now' };
+      return { ok: true, action: { type: 'fold' } };
+    }
+
+    case 'ch':
+    case 'check': {
+      if (!hasType('check')) return { ok: false, message: 'Check is not a legal action right now' };
+      return { ok: true, action: { type: 'check' } };
+    }
+
+    case 'c':
+    case 'call': {
+      const callAction = findAction('call');
+      if (!callAction) return { ok: false, message: 'Call is not a legal action right now' };
+      return { ok: true, action: callAction };
+    }
+
+    case 'b':
+    case 'bet': {
+      const betAction = findAction('bet');
+      if (!betAction) return { ok: false, message: 'Bet is not a legal action right now' };
+      const amountStr = parts[1];
+      if (!amountStr) return { ok: false, message: 'Bet requires an amount: b <amount>' };
+      const amount = parseInt(amountStr, 10);
+      if (isNaN(amount)) return { ok: false, message: `Invalid bet amount: "${amountStr}"` };
+      const min = betAction.minAmount ?? 0;
+      const max = betAction.maxAmount ?? Infinity;
+      if (amount < min || amount > max) {
+        return { ok: false, message: `Bet amount ${amount} out of range [${min}, ${max}]` };
+      }
+      return { ok: true, action: { type: 'bet', minAmount: amount, maxAmount: amount } };
+    }
+
+    case 'r':
+    case 'raise': {
+      const raiseAction = findAction('raise');
+      if (!raiseAction) return { ok: false, message: 'Raise is not a legal action right now' };
+      const amountStr = parts[1];
+      if (!amountStr) return { ok: false, message: 'Raise requires an amount: r <amount>' };
+      const amount = parseInt(amountStr, 10);
+      if (isNaN(amount)) return { ok: false, message: `Invalid raise amount: "${amountStr}"` };
+      const min = raiseAction.minAmount ?? 0;
+      const max = raiseAction.maxAmount ?? Infinity;
+      if (amount < min || amount > max) {
+        return { ok: false, message: `Raise amount ${amount} out of range [${min}, ${max}]` };
+      }
+      return { ok: true, action: { type: 'raise', minAmount: amount, maxAmount: amount } };
+    }
+
+    case 'a':
+    case 'allin':
+    case 'all-in': {
+      const allInAction = findAction('allIn');
+      if (!allInAction) return { ok: false, message: 'All-in is not a legal action right now' };
+      return { ok: true, action: allInAction };
+    }
+
+    default:
+      return {
+        ok: false,
+        message: `Unknown action "${cmd}". Use: f=fold, ch=check, c=call, b <amount>=bet, r <amount>=raise, a=all-in`,
+      };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Command input parsing (non-action commands)
+// ---------------------------------------------------------------------------
+
+export type CommandType =
+  | { type: 'eq' }
+  | { type: 'auto' }
+  | { type: 'autorun' }
+  | { type: 'reset' }
+  | { type: 'original' }
+  | { type: 'again' }
+  | { type: 'quit' }
+  | { type: 'log' }
+  | { type: 'style'; seat: number; style: PlayerStyle }
+  | { type: 'branch'; index: number; action: LegalAction }
+  | { type: 'unknown'; input: string };
+
+export interface CommandParseResult {
+  ok: true;
+  command: CommandType;
+}
+
+export interface CommandParseError {
+  ok: false;
+  message: string;
+}
+
+/**
+ * Parse a non-action command input string.
+ *
+ * Accepted commands:
+ *   eq                           -> run equity
+ *   auto                         -> simulate one action
+ *   autorun                      -> run to completion
+ *   reset                        -> reset to setup
+ *   original                     -> return to original line
+ *   again                        -> new hand with same config
+ *   quit / exit                  -> exit
+ *   log                          -> show action log
+ *   style <seat> <Style>         -> set player style
+ *   branch <index> <action>      -> create branch at index with action
+ */
+export function parseCommandInput(input: string): CommandParseResult | CommandParseError {
+  const trimmed = input.trim();
+  const parts = trimmed.split(/\s+/);
+  const cmd = (parts[0] ?? '').toLowerCase();
+
+  switch (cmd) {
+    case 'eq':
+    case 'equity':
+      return { ok: true, command: { type: 'eq' } };
+
+    case 'auto':
+      return { ok: true, command: { type: 'auto' } };
+
+    case 'autorun':
+      return { ok: true, command: { type: 'autorun' } };
+
+    case 'reset':
+      return { ok: true, command: { type: 'reset' } };
+
+    case 'original':
+      return { ok: true, command: { type: 'original' } };
+
+    case 'again':
+      return { ok: true, command: { type: 'again' } };
+
+    case 'quit':
+    case 'exit':
+      return { ok: true, command: { type: 'quit' } };
+
+    case 'log':
+      return { ok: true, command: { type: 'log' } };
+
+    case 'style': {
+      const seatStr = parts[1];
+      const styleStr = parts[2];
+      if (!seatStr || !styleStr) {
+        return { ok: false, message: 'Usage: style <seat> <Random|Passive|Aggressive|Nit>' };
+      }
+      const seat = parseInt(seatStr, 10);
+      if (isNaN(seat)) {
+        return { ok: false, message: `Invalid seat index: "${seatStr}"` };
+      }
+      const styleNorm = styleStr.charAt(0).toUpperCase() + styleStr.slice(1).toLowerCase();
+      if (!['Random', 'Passive', 'Aggressive', 'Nit'].includes(styleNorm)) {
+        return { ok: false, message: `Invalid style "${styleStr}". Valid: Random, Passive, Aggressive, Nit` };
+      }
+      return { ok: true, command: { type: 'style', seat, style: styleNorm as PlayerStyle } };
+    }
+
+    case 'branch': {
+      const indexStr = parts[1];
+      const actionStr = parts.slice(2).join(' ');
+      if (!indexStr || !actionStr) {
+        return { ok: false, message: 'Usage: branch <action_log_index> <action>' };
+      }
+      const index = parseInt(indexStr, 10);
+      if (isNaN(index) || index < 0) {
+        return { ok: false, message: `Invalid action log index: "${indexStr}"` };
+      }
+      // Parse the action string (no legal actions context available here - parse minimally)
+      const action = parseBranchAction(actionStr);
+      if (!action.ok) return { ok: false, message: action.message };
+      return { ok: true, command: { type: 'branch', index, action: action.action } };
+    }
+
+    default:
+      return { ok: true, command: { type: 'unknown', input: trimmed } };
+  }
+}
+
+/**
+ * Parse a branch action string (f, ch, c, b <amount>, r <amount>, a).
+ * Used by parseCommandInput for branch commands.
+ */
+function parseBranchAction(input: string): ActionParseResult | ActionParseError {
+  const parts = input.trim().toLowerCase().split(/\s+/);
+  const cmd = parts[0] ?? '';
+
+  switch (cmd) {
+    case 'f': case 'fold':
+      return { ok: true, action: { type: 'fold' } };
+    case 'ch': case 'check':
+      return { ok: true, action: { type: 'check' } };
+    case 'c': case 'call':
+      return { ok: true, action: { type: 'call' } };
+    case 'a': case 'allin': case 'all-in':
+      return { ok: true, action: { type: 'allIn' } };
+    case 'b': case 'bet': {
+      const amountStr = parts[1];
+      if (!amountStr) return { ok: false, message: 'Bet requires an amount' };
+      const amount = parseInt(amountStr, 10);
+      if (isNaN(amount)) return { ok: false, message: `Invalid bet amount: "${amountStr}"` };
+      return { ok: true, action: { type: 'bet', minAmount: amount, maxAmount: amount } };
+    }
+    case 'r': case 'raise': {
+      const amountStr = parts[1];
+      if (!amountStr) return { ok: false, message: 'Raise requires an amount' };
+      const amount = parseInt(amountStr, 10);
+      if (isNaN(amount)) return { ok: false, message: `Invalid raise amount: "${amountStr}"` };
+      return { ok: true, action: { type: 'raise', minAmount: amount, maxAmount: amount } };
+    }
+    default:
+      return { ok: false, message: `Unknown action "${cmd}" in branch command` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Session state
+// ---------------------------------------------------------------------------
+
+interface InteractiveSession {
+  state: GameState;
+  branchState: BranchState;
+  snapshots: ActionSnapshot[];
+  playerStyles: PlayerStyle[];
+  config: InteractiveConfig;
+  latestEquity: Record<number, number> | null;
+}
+
+function createSession(config: InteractiveConfig): InteractiveSession {
+  const stacks = Array.from({ length: config.players }, () => config.stacks);
+  const state = initializeGame({
+    playerCount: config.players,
+    stacks,
+    smallBlind: config.sb,
+    bigBlind: config.bb,
+    dealerSeatIndex: config.dealer % config.players,
+    heroSeatIndex: config.hero % config.players,
+  });
+
+  const playerStyles: PlayerStyle[] = Array.from({ length: config.players }, () => 'Random' as PlayerStyle);
+
+  return {
+    state,
+    branchState: createInitialBranchState(),
+    snapshots: [],
+    playerStyles,
+    config,
+    latestEquity: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Full interactive session (readline-driven)
+// ---------------------------------------------------------------------------
+
+/**
+ * Run an interactive REPL session. Reads from stdin, writes to stdout.
+ * Returns when the user quits.
+ */
+export async function runInteractiveSession(config: InteractiveConfig): Promise<void> {
+  const readline = await import('readline');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+
+  const question = (prompt: string): Promise<string> =>
+    new Promise(resolve => rl.question(prompt, resolve));
+
+  let session = createSession(config);
+
+  const printState = () => {
+    const legalActions = getLegalActions(session.state);
+    process.stdout.write('\n' + formatGameState(session.state, legalActions, session.branchState) + '\n');
+  };
+
+  process.stdout.write('=== Texas Hold\'em Simulator - Interactive Mode ===\n');
+  process.stdout.write(`${config.players} players, blinds ${config.sb}/${config.bb}, stacks ${config.stacks}\n\n`);
+  printState();
+
+  // Capture initial snapshots (for blind entries)
+  for (let i = 0; i < session.state.actionLog.length; i++) {
+    // Snapshots for blind entries are indexed by the blind entry index
+    // We don't have pre-blind state, so add minimal snapshot at index 0
+  }
+
+  let running = true;
+  while (running) {
+    const input = await question('\n> ');
+    const trimmed = input.trim();
+
+    if (!trimmed) continue;
+
+    // First, check if it's a command
+    const cmdResult = parseCommandInput(trimmed);
+
+    if (cmdResult.ok && cmdResult.command.type !== 'unknown') {
+      const cmd = cmdResult.command;
+
+      switch (cmd.type) {
+        case 'quit':
+          process.stdout.write('Goodbye!\n');
+          running = false;
+          break;
+
+        case 'reset': {
+          session = createSession(config);
+          process.stdout.write('Hand reset.\n');
+          printState();
+          break;
+        }
+
+        case 'again': {
+          session = createSession(config);
+          process.stdout.write('New hand dealt.\n');
+          printState();
+          break;
+        }
+
+        case 'log': {
+          const bp = session.branchState.branchPointIndex;
+          const isBranched = session.branchState.branched;
+          process.stdout.write('\n' + formatActionLog(session.state.actionLog, bp, isBranched) + '\n');
+          break;
+        }
+
+        case 'eq': {
+          process.stdout.write('Calculating equity...\n');
+          const result = runMonteCarloAccurate(session.state, 10000);
+          session.latestEquity = result.equityPerPlayer;
+          process.stdout.write(formatEquity(result.equityPerPlayer) + '\n');
+          break;
+        }
+
+        case 'auto': {
+          // Simulate one action for the current player
+          const legalActions = getLegalActions(session.state);
+          if (legalActions.length === 0) {
+            if (session.state.actingPlayerIndex === null) {
+              // Need to advance street
+              session.state = advanceStreet(session.state);
+              process.stdout.write('(Street advanced)\n');
+            } else {
+              process.stdout.write('No legal actions available.\n');
+            }
+          } else {
+            const actingIdx = session.state.actingPlayerIndex;
+            if (actingIdx === null) {
+              session.state = advanceStreet(session.state);
+              process.stdout.write('(Street advanced)\n');
+            } else {
+              const seat = session.state.players[actingIdx].seatIndex;
+              const style = session.playerStyles[seat] ?? 'Random';
+              const { getSimulatedAction } = await import('../engine/simulationStyles.js');
+              const action = getSimulatedAction(style, legalActions, session.state, session.latestEquity, seat);
+              // Capture snapshot before action
+              session.snapshots.push(captureActionSnapshot(session.state));
+              session.state = applyAction(session.state, seat, action);
+              process.stdout.write(`Seat ${seat} (${style}): ${action.type}${action.minAmount ? ' ' + action.minAmount : ''}\n`);
+            }
+          }
+          printState();
+          break;
+        }
+
+        case 'autorun': {
+          // Run the hand to completion
+          const { finalState, actionCount } = runAutoSimulationHand(session.state, {
+            playerStyles: session.playerStyles,
+            equityPerPlayer: session.latestEquity,
+            onAction: (action, newState) => {
+              const seat = newState.actionLog[newState.actionLog.length - 1]?.seatIndex;
+              process.stdout.write(`  Seat ${seat}: ${action.type}${action.minAmount ? ' ' + action.minAmount : ''}\n`);
+            },
+          });
+          session.state = finalState;
+          process.stdout.write(`\nAutorun complete (${actionCount} actions).\n`);
+
+          if (isHandOver(session.state) || session.state.street === 'showdown') {
+            if (session.state.street !== 'showdown') {
+              session.state = advanceStreet(session.state);
+            }
+            const winners = getWinners(session.state);
+            process.stdout.write('\n' + formatShowdown(session.state, winners) + '\n');
+            process.stdout.write('\nType "again" for new hand or "quit" to exit.\n');
+          } else {
+            printState();
+          }
+          break;
+        }
+
+        case 'style': {
+          if (cmd.seat < 0 || cmd.seat >= config.players) {
+            process.stdout.write(`Invalid seat ${cmd.seat}. Valid seats: 0-${config.players - 1}\n`);
+          } else {
+            session.playerStyles[cmd.seat] = cmd.style;
+            process.stdout.write(`Seat ${cmd.seat} style set to ${cmd.style}\n`);
+          }
+          break;
+        }
+
+        case 'original': {
+          if (!session.branchState.branched) {
+            process.stdout.write('Not in branch mode.\n');
+          } else {
+            try {
+              const { restoredState, newBranchState } = returnToOriginal(
+                session.state, session.snapshots, session.branchState
+              );
+              session.state = restoredState;
+              session.branchState = newBranchState;
+              process.stdout.write('Returned to original line.\n');
+              printState();
+            } catch (e) {
+              process.stdout.write(`Error returning to original: ${(e as Error).message}\n`);
+            }
+          }
+          break;
+        }
+
+        case 'branch': {
+          try {
+            const { restoredState, newBranchState } = createBranch(
+              session.state, session.snapshots, session.branchState, cmd.index
+            );
+            // Apply the replacement action
+            const legalActions = getLegalActions(restoredState);
+            const branchAction = cmd.action;
+
+            // Find matching legal action
+            const matchingLegal = legalActions.find(la => la.type === branchAction.type);
+            if (!matchingLegal) {
+              process.stdout.write(`Action "${branchAction.type}" is not legal at action index ${cmd.index}\n`);
+            } else {
+              // Use the branch action amount if specified, otherwise use legal action
+              const finalAction = (branchAction.minAmount !== undefined)
+                ? branchAction
+                : matchingLegal;
+
+              // Capture snapshot before the branch action
+              session.snapshots.push(captureActionSnapshot(restoredState));
+
+              const actingSeat = restoredState.actingPlayerIndex !== null
+                ? restoredState.players[restoredState.actingPlayerIndex].seatIndex
+                : 0;
+
+              session.state = applyAction(restoredState, actingSeat, finalAction);
+              session.branchState = newBranchState;
+
+              process.stdout.write(`Branch created at index ${cmd.index} with ${finalAction.type}\n`);
+              printState();
+            }
+          } catch (e) {
+            process.stdout.write(`Error creating branch: ${(e as Error).message}\n`);
+          }
+          break;
+        }
+      }
+    } else {
+      // Try as an action input
+      const legalActions = getLegalActions(session.state);
+
+      if (legalActions.length === 0) {
+        // No acting player - check if we should advance the street
+        if (session.state.actingPlayerIndex === null && !isHandOver(session.state) && session.state.street !== 'showdown') {
+          session.state = advanceStreet(session.state);
+          process.stdout.write('(Street advanced automatically)\n');
+          printState();
+        } else if (isHandOver(session.state) || session.state.street === 'showdown') {
+          process.stdout.write('Hand is over. Type "again" for new hand or "quit" to exit.\n');
+        } else {
+          process.stdout.write('No legal actions available.\n');
+        }
+        continue;
+      }
+
+      const actionResult = parseActionInput(trimmed, legalActions);
+      if (!actionResult.ok) {
+        process.stdout.write(`Error: ${actionResult.message}\n`);
+        continue;
+      }
+
+      const actingIdx = session.state.actingPlayerIndex;
+      if (actingIdx === null) {
+        process.stdout.write('No acting player.\n');
+        continue;
+      }
+
+      const seat = session.state.players[actingIdx].seatIndex;
+
+      // Capture snapshot before action
+      session.snapshots.push(captureActionSnapshot(session.state));
+
+      session.state = applyAction(session.state, seat, actionResult.action);
+
+      // Auto-advance street if betting round is complete
+      while (
+        session.state.actingPlayerIndex === null &&
+        !isHandOver(session.state) &&
+        session.state.street !== 'showdown'
+      ) {
+        session.state = advanceStreet(session.state);
+      }
+
+      // Check if hand is over
+      if (isHandOver(session.state) || session.state.street === 'showdown') {
+        if (session.state.street !== 'showdown') {
+          session.state = advanceStreet(session.state);
+        }
+        const winners = getWinners(session.state);
+        process.stdout.write('\n' + formatShowdown(session.state, winners) + '\n');
+        process.stdout.write('\nType "again" for new hand or "quit" to exit.\n');
+      } else {
+        printState();
+      }
+    }
+  }
+
+  rl.close();
+}
+
+// ---------------------------------------------------------------------------
+// Export session factory for testing
+// ---------------------------------------------------------------------------
+
+/**
+ * Create a new interactive session state from config.
+ * Exposed for testing purposes.
+ */
+export function createInteractiveSession(config: InteractiveConfig): InteractiveSession {
+  return createSession(config);
+}
+
+export type { InteractiveSession };
+
+/**
+ * Apply a single action to an interactive session.
+ * Returns the new session state.
+ * Exposed for testing purposes.
+ */
+export function applySessionAction(
+  session: InteractiveSession,
+  actionStr: string
+): { session: InteractiveSession; error: string | null } {
+  const legalActions = getLegalActions(session.state);
+  const result = parseActionInput(actionStr, legalActions);
+  if (!result.ok) return { session, error: result.message };
+
+  const actingIdx = session.state.actingPlayerIndex;
+  if (actingIdx === null) return { session, error: 'No acting player' };
+
+  const seat = session.state.players[actingIdx].seatIndex;
+  const newSnapshots = [...session.snapshots, captureActionSnapshot(session.state)];
+  const newState = applyAction(session.state, seat, result.action);
+
+  return {
+    session: { ...session, state: newState, snapshots: newSnapshots },
+    error: null,
+  };
+}
+
+/**
+ * Advance street on a session.
+ */
+export function advanceSessionStreet(session: InteractiveSession): InteractiveSession {
+  return { ...session, state: advanceStreet(session.state) };
+}
+
+/**
+ * Run autorun on a session to completion.
+ */
+export function autorunSession(session: InteractiveSession): InteractiveSession {
+  const { finalState } = runAutoSimulationHand(session.state, {
+    playerStyles: session.playerStyles,
+    equityPerPlayer: session.latestEquity,
+  });
+  return { ...session, state: finalState };
+}
