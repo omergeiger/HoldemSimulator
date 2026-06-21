@@ -97,9 +97,12 @@ export function runSimCommand(config: SimConfig): SimResult | SimError {
     const pot = endState.pots.reduce((sum, p) => sum + p.amount, 0) +
       Object.values(endState.bettingRound.betsBySeaf).reduce((s: number, v: number) => s + v, 0);
 
-    // Note: after getWinners, chips are awarded to winners, so check final stacks
-    const chipsAfterAward = endState.players.reduce((s, p) => s + p.stack, 0);
-    const balanced = Math.abs(chipsAfterAward - totalInitialChips) <= 1; // allow 1 chip rounding
+    // getWinners does not mutate player stacks - pot chips remain in endState.pots.
+    // Include stacks + pot + any pending bets to verify chip conservation.
+    const stacksTotal = endState.players.reduce((s, p) => s + p.stack, 0);
+    const potTotal = endState.pots.reduce((s, p) => s + p.amount, 0);
+    const betsTotal = Object.values(endState.bettingRound.betsBySeaf).reduce((s: number, v: number) => s + v, 0);
+    const balanced = Math.abs(stacksTotal + potTotal + betsTotal - totalInitialChips) <= 1; // allow 1 chip rounding
 
     const handResult: SimHandResult = {
       handNumber: handNum,
