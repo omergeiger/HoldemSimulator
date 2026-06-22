@@ -1,7 +1,7 @@
 # Product Requirements Document - Texas Hold'em Simulator Python CLI
 **Project:** HoldemSimulator Python v2
-**Status:** SA-REVIEW-2
-**Version:** 0.4
+**Status:** SA-REVIEW-2 (annotated)
+**Version:** 0.5
 **Last Updated:** 2026-06-22
 
 ---
@@ -83,6 +83,8 @@ Four simulation styles govern how simulated players choose actions:
 | `Random` | Uniformly random choice among all legal actions; random legal bet size |
 | `Passive` | Checks when possible; calls when facing a bet; bets or raises ~10% of the time at minimum size (applies to both open-bets and re-raises) |
 | `Aggressive` | Bets or raises ~75% of the time at pot size or larger; goes all-in when available |
+
+> **[SA-2-1]** The Aggressive style says "goes all-in when available" without clarifying whether this means all-in is always chosen (100% of the time, overriding the 75%/25% split) or only in the remaining 25% non-bet cases. The phrase "when available" reads as "if all-in is a legal action, always take it," which would mean Aggressive players never check or call - they always go all-in. This conflicts with "bets or raises ~75% of the time" implying 25% of the time they do something else. What exactly does the Aggressive style do in the 25% non-aggression case, and does all-in override that?
 | `Nit` | Folds when cached equity for that seat is below 33%; calls or checks otherwise. Never triggers a new equity calculation. When no equity has been cached, falls back to Passive behavior (never folds from style alone) |
 
 Default style for all seats is `Random` unless overridden.
@@ -122,6 +124,8 @@ Calculates Monte Carlo equity for a given hand configuration and exits.
 | `--players <n>` | `2` | Total players including hero (2-9). Used when opponents are unknown |
 | `--samples <n>` | `10000` | Monte Carlo sample count |
 
+> **[SA-2-2]** When `--players 2` is specified but two `--opponent` flags are provided (implying 3 players total: hero + 2 opponents), the PRD does not define which wins. Should the effective player count be `max(--players, 1 + opponent_count)`, silently expanded, or should it exit with an error because the explicit `--players` and the implicit count from `--opponent` flags conflict? The v1 behavior is unspecified in the README for this conflict.
+
 **Output:** One line per seat showing win equity as a percentage to one decimal place.
 
 **Exit codes:** `0` on success, `1` on invalid input.
@@ -153,6 +157,8 @@ Runs one or more complete hands to showdown using simulated player styles. No in
 | `--style <seat:style,...>` | all Random | Per-seat styles, comma-separated. e.g. `0:Nit,1:Aggressive` |
 | `--seed <n>` | none | Integer seed for the RNG. When set, the run is fully deterministic and reproducible |
 
+> **[SA-2-5]** The `--style` flag uses capitalized style names in the example (`0:Nit,1:Aggressive`). The PRD does not specify whether style name parsing is case-sensitive. Should `0:nit,1:aggressive` (all lowercase) be accepted, rejected with exit code 1, or silently normalized? This also applies to the `st <seat> <Style>` REPL command in Section 7.6.
+
 **Output:** One line per hand, then a summary block. Format functionally equivalent to v1.
 
 > **[SA-1-9]** The `sim` subcommand does not advance the dealer button between hands when `--hands > 1`. The v1 implementation always uses the same dealer seat (from `--dealer`) for every hand in a multi-hand run. Should v2 match this behavior, or should the dealer button rotate after each hand? This is a parity question with significant output impact.
@@ -182,6 +188,10 @@ A REPL that plays a single hand step by step. Displays game state after each act
 | `--style <seat:style,...>` | none | Pre-set player styles at startup |
 | `--cards <seat:c1,c2>` | none | Pre-assign hole cards to a seat. Repeatable |
 | `--seed <n>` | none | Integer seed for the RNG. Deterministic card dealing |
+
+> **[SA-2-3]** The `--fullinfo` flag default is "on" but the flag table shows no way to set it to `false` at startup other than `--fullinfo false`. The PRD does not specify the accepted syntax: is it `--fullinfo false`, `--fullinfo=false`, or `--no-fullinfo`? The v1 implementation did not have this flag at all (it was added in v2). The exact accepted syntax needs to be defined so the argument parser and tests agree.
+
+> **[SA-2-4]** The `--cards <seat:c1,c2>` startup flag for `interactive` is defined in the flag table but has no corresponding functional requirement in Section 7. Specifically: (a) what happens if the same seat is specified twice with conflicting cards, (b) what happens if two seats are given cards that overlap (same physical card assigned to two seats), and (c) what happens if the seat index is out of range? FR-6.3 covers the `sc` REPL command's duplicate-check behavior but does not explicitly extend to startup `--cards` validation.
 
 > **[SA-1-12]** The `--fullinfo` flag default is listed as "on" in the interactive flag table, but this contradicts the game's stated design in Section 5.2 where "other players' hole cards are hidden by default." Having fullinfo on by default means all hole cards are shown at startup, which could be surprising for users who expect normal poker visibility rules. Should the default be `off` instead, or is this intentional for the developer-verification use case?
 > **[PM]** Intentional. The primary user of v2 is a developer verifying logic correctness, not a player practicing poker. Fullinfo-on by default makes all hole cards visible, which aids debugging. Players who want normal visibility rules use `--fullinfo false` at startup. Section 5.2 updated to reflect this. The contradiction is resolved there.
@@ -226,6 +236,9 @@ A REPL that plays a single hand step by step. Displays game state after each act
 - **FR-3.1** `sim` runs `--hands` complete hands to showdown without pausing. Each hand is independent: stacks reset to `--stacks` and dealer resets to `--dealer` at the start of every hand
 - **FR-3.2** Each player's action is determined by their assigned style (Section 5.5)
 - **FR-3.3** Per-hand output format: `Hand <N>: winner=Seat<X>(+<amt>)[, Seat<Y>(+<amt>)...] pot=<total> actions=<count>`. Multiple winners (split pot) appear as a comma-separated list on the same line
+
+> **[SA-2-10]** FR-3.3 includes `actions=<count>` in the output format but does not define what constitutes an "action" for counting purposes. Does it count only voluntary player actions (fold, call, bet, raise, all-in), or also forced actions (blind postings), or also street transitions (dealing the flop/turn/river)? The v1 examples show counts of 5-12 for 2-9 player games but the counting unit is never stated. This affects test assertions on the count value.
+
 - **FR-3.4** Summary after all hands includes: total hands, average pot, average actions per hand
 - **FR-3.5** When `--seed` is set, the full run is deterministic: same seed always produces the same sequence of dealt cards and random-style actions
 
@@ -253,6 +266,8 @@ A REPL that plays a single hand step by step. Displays game state after each act
 - **FR-4.3** `fullinfo` mode (on by default, toggled via `fi`) shows all hole cards face-up regardless of hero status
 - **FR-4.4** Active player is marked with `<-- acting`. Folded players are marked `[FOLDED]`. All-in players are marked `[ALL-IN]`
 - **FR-4.5** Legal actions for the current player are listed at the prompt
+
+> **[SA-2-8]** FR-4.1 lists what the display "includes" (street header, board cards, pot, player list) but does not define the exact format. The v1 output uses `--- FLOP ---` for street headers, `Board: Qc As 7c` for the board, `Pot: 150` for the pot, and a specific per-player line format. Is the Python v2 output required to match this exact format, or is it free-form as long as the content is present? The exact format matters for any test that parses stdout.
 
 > **[SA-1-19]** FR-4.1 lists "position label" as part of the player list display but does not define what position labels are used. The v1 output uses labels like `BTN`, `SB`, `BB`, `UTG`, `HJ`, `CO` and `BTN/SB` for heads-up. Are the same labels required for v2, and is there a required mapping for all player counts (2-9)?
 > **[PM]** Position labels are defined per player count, assigned clockwise from the dealer button seat. Required mapping:
@@ -286,6 +301,8 @@ These commands are entered when a player needs to act:
 | `r <amount>` | Raise | The total amount to bring the bet to (inclusive of the call). e.g. if current bet is 20, `r 60` raises to 60 total |
 | `a` | All-in | Full remaining stack |
 
+> **[SA-2-9]** The command table separates `b` (bet, opens betting) from `r` (raise, responds to a bet). The PRD does not specify what happens if a user types `b <amount>` when there is already a bet on the street (i.e., `b` used where only `r` is valid), or types `r <amount>` on an unbet street (i.e., `r` used where only `b` is valid). Are `b` and `r` interchangeable in practice (both accepted regardless of context), or does entering `b` on a street with an existing bet print an error and re-prompt?
+
 - **FR-5.1** Action commands use the short aliases defined in the table above as the required input format. Longer aliases (e.g. `fold`, `check`) are implementation-optional and shall not appear in the test suite
 - **FR-5.2** Bet and raise amounts are validated against NLHE rules; invalid amounts print an error and re-prompt without advancing state
 
@@ -314,6 +331,10 @@ These can be entered at any prompt:
 - **FR-6.1** All control commands use short aliases (1-3 characters) as primary input
 - **FR-6.2** `eq` runs Monte Carlo synchronously using 10,000 samples (hard-coded) and prints results per seat before returning to the prompt
 - **FR-6.3** `sc` is permitted on any seat at any time (including folded and all-in players); changes take effect immediately and are used at showdown. `sc` validates that the specified cards are not already assigned to the board or another seat; duplicate card assignment prints an error and does not apply
+
+> **[SA-2-6]** FR-6.2 says `eq` prints results "per seat" but does not specify whether folded players are included in the equity output. In v1, folded players are shown with 0% equity or excluded from the `eq` output mid-hand. If folded players are included, their equity should be 0% (they cannot win). If excluded, the remaining percentages should still sum to 100%. The PRD does not define this behavior.
+
+> **[SA-2-7]** The `reset` command is described as "start a new hand with the same configuration." When `--seed` was specified at startup, it is not defined whether `reset` reuses the original seed (producing the same exact hand), continues from the current RNG state (advancing deterministically from wherever the seed left off), or reseeds from the original value. This matters for reproducible test scenarios that use `reset` after a hand.
 - **FR-6.4** `run` simulates all remaining actions and displays the showdown result. After completion, the prompt continues to accept all control commands; `reset` and `q` are the suggested next actions but the command set is not restricted
 - **FR-6.5** After showdown, the result is displayed (winner, hand description, pot awarded per winner); the user is prompted to `reset` or `q`
 
@@ -371,4 +392,4 @@ These can be entered at any prompt:
 
 ---
 
-*PRD version 0.4 - 2026-06-22*
+*PRD version 0.5 - 2026-06-22*
