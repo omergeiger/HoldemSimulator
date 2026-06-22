@@ -8,11 +8,12 @@
 
 ## 1. Overview
 
-A Python command-line simulator for No-Limit Texas Hold'em (NLHE). This is a port of the v1 TypeScript CLI (`src/cli/`) to Python, with the primary purpose of verifying the core game engine logic end-to-end in an independent implementation. Feature parity with the v1 CLI is the target. Branching is excluded. No frontend is required.
+A Python command-line simulator for No-Limit Texas Hold'em (NLHE). This is a port of the v1 TypeScript CLI (`src/cli/`) to Python, with the primary purpose of verifying the core game engine logic end-to-end in an independent implementation. Feature parity means: the three subcommands (`equity`, `sim`, `interactive`) with the flags, behaviors, and player styles defined in Sections 6-7 of this PRD. Any v1 capability not explicitly described in this PRD is out of scope. Branching is excluded. No frontend is required.
 
 The v1 CLI reference is at `src/cli/` and `src/cli/README.md`. This PRD supersedes the v1 PRD for all Python v2 scope decisions.
 
 > **[SA-4-1]** The PRD states "feature parity with the v1 CLI is the target" but Section 4 Non-Goals explicitly excludes branching and says "no exact byte-for-byte output compatibility." These two statements are in tension: if feature parity is the target, are there other v1 features (beyond branching) that are also excluded? A list of v1 features that are in scope vs. out of scope would prevent the implementer from either over-building or missing something.
+> **[PM]** "Feature parity" is now defined in Section 1 as: the three subcommands with the behaviors described in Sections 6-7. Any v1 capability not explicitly described here is out of scope. The implementer builds exactly what this PRD specifies - nothing more, nothing less.
 
 ---
 
@@ -83,11 +84,12 @@ Four simulation styles govern how simulated players choose actions:
 | Style | Behavior |
 |---|---|
 | `Random` | Uniformly random choice among all legal actions; random legal bet size |
-| `Passive` | Checks when possible; calls when facing a bet; bets or raises ~10% of the time at minimum size (applies to both open-bets and re-raises) |
-
-> **[SA-4-4]** The Passive style description says "calls when facing a bet" but does not address the BB's preflop option: when all players limp (call the BB amount) and action returns to the BB, the BB has not faced a raise - they already paid the blind. Does the BB count as "facing a bet" in this context (triggering call behavior) or "no bet facing" (triggering check/10%-bet behavior)? Standard NLHE rules give the BB an option to raise even when no one raised, which differs from a normal check.
+| `Passive` | Checks when possible; calls when facing a bet; bets or raises ~10% of the time at minimum size (applies to both open-bets and re-raises). When the BB has the preflop option (all players limped, no raise), the BB is treated as "no bet facing": check 90% or raise 10% |
 | `Aggressive` | Bets or raises 75% of the time at pot size; if stack is insufficient for a full pot-sized bet/raise, bets all-in instead. In the remaining 25%: checks when no bet is facing, calls when facing a bet |
 | `Nit` | Folds when cached equity for that seat is below 33%; calls or checks otherwise. Never triggers a new equity calculation. When no equity has been cached, falls back to Passive behavior (never folds from style alone) |
+
+> **[SA-4-4]** The Passive style description says "calls when facing a bet" but does not address the BB's preflop option: when all players limp (call the BB amount) and action returns to the BB, the BB has not faced a raise - they already paid the blind. Does the BB count as "facing a bet" in this context (triggering call behavior) or "no bet facing" (triggering check/10%-bet behavior)? Standard NLHE rules give the BB an option to raise even when no one raised, which differs from a normal check.
+> **[PM]** When the BB has the preflop option, it is treated as "no bet facing": check 90% or open-raise 10%. This matches standard NLHE where the BB can exercise their live option. Passive style description updated. Note: the SA-4-4 annotation was placed inside the table body and broke the table formatting; the table has been restructured to keep all four rows together above any annotations.
 
 Default style for all seats is `Random` unless overridden.
 
@@ -185,9 +187,10 @@ Runs one or more complete hands to showdown using simulated player styles. No in
 
 ### 6.3 `interactive`
 
-A REPL that plays a single hand step by step. Displays game state after each action and waits for a command at each prompt.
+A REPL that plays exactly one hand at a time. The session does not auto-loop. After showdown, the user must issue `reset` to start a new hand or `q` to quit. There is no `--hands` flag for interactive mode.
 
 > **[SA-4-5]** Section 6.3 describes interactive mode as playing "a single hand" but does not explicitly state that only one hand is supported per session (with `reset` to start a new hand). There is no `--hands` flag for interactive mode. The PRD should explicitly state that interactive mode supports exactly one hand at a time, with `reset` as the mechanism to begin a new hand, to prevent ambiguity about whether `--hands` could be added or whether the session auto-loops.
+> **[PM]** Confirmed and stated explicitly. Interactive mode supports one hand at a time; `reset` is the only mechanism to start a new hand. The session never auto-loops. Section 6.3 updated.
 
 **Startup flags:**
 
@@ -221,12 +224,14 @@ A REPL that plays a single hand step by step. Displays game state after each act
 
 - **FR-1.1** Players: 2-9 seats supported
 - **FR-1.2** Streets: preflop, flop (3 cards), turn (1 card), river (1 card), showdown
-- **FR-1.3** Betting order and blind structure follow standard NLHE rules
+- **FR-1.3** Betting order and blind structure follow standard NLHE rules. Preflop, action starts with the first active player to the left of the BB (UTG). Postflop, action starts with the first active player to the left of the dealer button. SB posts first, BB posts second; both are forced bets
 
 > **[SA-4-2]** FR-1.3 defers entirely to "standard NLHE rules" without specifying the one aspect that surprises many implementers: preflop, action starts with UTG (the seat left of the BB), while postflop action starts with the first active player left of the dealer button. This preflop/postflop distinction for who opens each street is the source of common engine bugs and should be stated explicitly, even briefly.
-- **FR-1.4** Legal actions per turn: fold, check (when no bet is facing), call, bet, raise, all-in
+> **[PM]** FR-1.3 updated with the preflop/postflop first-to-act distinction and blind posting order.
+- **FR-1.4** Legal actions per turn: fold, check (when no bet is facing), call, bet, raise, all-in. `all-in` is always a distinct legal action for any player with chips remaining - it is available regardless of whether a normal-sized bet, raise, or call is also possible. `c` auto-converts to all-in only when the call amount equals or exceeds the player's stack (produces the same result as `a` in that case)
 
 > **[SA-4-3]** FR-1.4 lists "all-in" as a distinct legal action alongside bet and raise. Section 7.5 defines `a` as "full remaining stack" as its own command, but also says `c` (call) "goes all-in if stack is insufficient." This creates an ambiguity: is all-in a separate legal action available at any time (even when the player could make a normal-sized bet or call), or is it only triggered automatically when call/bet would exceed the stack? If `a` is always available as an independent command, the legal-action list at the prompt must always include it, which also has implications for the Aggressive style's "bets all-in instead" path in Section 5.5.
+> **[PM]** `a` is always a distinct legal action. It is always listed at the prompt and always available to any player with chips. The `c` auto-conversion is a convenience for the case where call amount >= stack - the outcome is identical to `a`. FR-1.4 updated. FR-4.5 prompt listing implicitly covers `a` as always present.
 - **FR-1.5** The minimum opening bet on any street is 1 big blind. The minimum re-raise is the size of the previous raise (not the total bet - the increment). Max raise (or bet) is the player's remaining stack
 - **FR-1.6** When one or more players are all-in, side pots are created. Bets exceeding an all-in player's total contribution go into side pots to which that player has no claim. Total chips committed across all pots equal total chips committed by all players; no chips are created or destroyed
 - **FR-1.7** Side pots are calculated and awarded correctly for all-in situations with unequal stacks. This is an independently testable module (see NFR-4)
@@ -247,9 +252,10 @@ A REPL that plays a single hand step by step. Displays game state after each act
 - **FR-2.1** `equity` runs Monte Carlo simulation and prints win percentages for all seats 0 through N-1, then exits. Effective N = `max(--players, 1 + number_of_--opponent_flags)`. All seats are printed regardless of whether they have explicitly set cards
 - **FR-2.2** On each Monte Carlo run, unknown hands are sampled fresh from the deck minus all dead cards. Dead cards are: (a) the hero's hole cards if specified, (b) any explicitly set opponent hole cards (`--opponent`), and (c) dealt board cards. Unknown opponents are re-sampled independently on each run from the remaining live deck
 - **FR-2.3** Known hands (`--opponent`) are held fixed across all runs
-- **FR-2.4** Invalid card input (unrecognized rank/suit, duplicate cards, or board card count of 1 or 2) exits with code 1 and an error message naming the specific invalid input
+- **FR-2.4** Invalid card input (unrecognized rank/suit, board card count of 1 or 2, or duplicate cards) exits with code 1 and an error message naming the specific invalid input. Duplicate card detection covers both (a) the same card appearing twice within a single `--hero` or `--opponent` argument, and (b) the same card appearing across two different flags (e.g. `--hero Ah,Kd --opponent Ah,Qc`). Cross-flag duplicate detection is required
 
 > **[SA-4-6]** FR-2.4 says "duplicate cards" is invalid input but does not define the scope. Does "duplicate" mean: (a) the same card appears twice in a single `--hero` or `--opponent` argument (e.g. `--hero Ah,Ah`), (b) the same card appears in two different flags (e.g. `--hero Ah,Kd --opponent Ah,Qc`), or (c) both? Cross-flag duplicates are the more critical case for engine correctness but require cross-argument validation, which is a different code path from within-argument validation.
+> **[PM]** Both. FR-2.4 updated to explicitly require both within-argument and cross-flag duplicate detection. Cross-flag is the more critical correctness case and is required.
 
 > **[SA-1-16]** FR-2.2 says "dead cards are excluded" but does not define what counts as a "dead card" in this context. If only the hero and some opponents are given, are the unspecified opponents' cards considered dead (removed from the sampling deck across all runs) or are they re-sampled fresh each run? This is the core Monte Carlo mechanic and needs to be precisely stated.
 > **[PM]** FR-2.2 rewritten with precise definition. Dead cards = hero's cards + explicitly set opponent cards + board cards. Unknown opponents are re-sampled each run from the remaining live deck (not considered dead).
@@ -258,9 +264,10 @@ A REPL that plays a single hand step by step. Displays game state after each act
 
 - **FR-3.1** `sim` runs `--hands` complete hands to showdown without pausing. Each hand is independent: stacks reset to `--stacks` and dealer resets to `--dealer` at the start of every hand
 - **FR-3.2** Each player's action is determined by their assigned style (Section 5.5)
-- **FR-3.3** Per-hand output format: `Hand <N>: winner=Seat<X>(+<amt>)[, Seat<Y>(+<amt>)...] pot=<total> actions=<count>`. Multiple winners (split pot) appear as a comma-separated list on the same line. `actions` counts all action-log entries including forced blind postings; street deal events (flop/turn/river) are not counted
+- **FR-3.3** Per-hand output format: `Hand <N>: winner=Seat<X>(+<amt>)[, Seat<Y>(+<amt>)...] pot=<total> actions=<count>`. Multiple winners (split pot) appear as a comma-separated list on the same line. `<amt>` is each winner's gross payout - the total amount received from the pot(s) they are eligible for (not net gain). `pot=<total>` is the combined total of all pots. `actions` counts all action-log entries including forced blind postings; street deal events (flop/turn/river) are not counted
 
 > **[SA-4-7]** The format `winner=Seat<X>(+<amt>)` does not define what `<amt>` represents in multi-winner or side-pot scenarios. Is it: (a) each winner's net gain from the hand (what they received minus what they put in), (b) the amount each winner received from the pot(s) they are eligible for (gross payout), or (c) the total pot amount repeated per winner? In the v1 example `winner=Seat0(+30), Seat1(+90)`, these look like gross payouts from different pots - but this is not stated. For side-pot scenarios with 3+ all-in players, the distinction between net gain and gross payout materially changes the output.
+> **[PM]** `<amt>` is gross payout per winner (amount received from eligible pots), matching v1. Net gain is not computed. FR-3.3 updated.
 
 > **[SA-2-10]** FR-3.3 includes `actions=<count>` in the output format but does not define what constitutes an "action" for counting purposes. Does it count only voluntary player actions (fold, call, bet, raise, all-in), or also forced actions (blind postings), or also street transitions (dealing the flop/turn/river)? The v1 examples show counts of 5-12 for 2-9 player games but the counting unit is never stated. This affects test assertions on the count value.
 > **[PM]** Action count = all entries in the action log, including forced blind postings. Street card deals (flop, turn, river) are not counted. This matches v1's implementation where the action log records both forced and voluntary player decisions. In a 2-player preflop-only hand: SB posts (1), BB posts (2), SB calls or folds (3), optional BB check (4) = 3-4 actions, consistent with v1 examples. FR-3.3 updated.
@@ -377,9 +384,10 @@ These can be entered at any prompt:
 > **[SA-2-7]** The `reset` command is described as "start a new hand with the same configuration." When `--seed` was specified at startup, it is not defined whether `reset` reuses the original seed (producing the same exact hand), continues from the current RNG state (advancing deterministically from wherever the seed left off), or reseeds from the original value. This matters for reproducible test scenarios that use `reset` after a hand.
 > **[PM]** `reset` continues from the current RNG state. It does not reseed from the original value. Each hand started after `reset` draws from the next values in the deterministic sequence. This means a seeded session is fully reproducible (the same sequence of successive hands) but each `reset` hand is different from the previous one. To replay the same hand, restart the script with the same seed. FR-6.6 added to document this.
 - **FR-6.4** `run` simulates all remaining actions and displays the showdown result. After completion, the prompt continues to accept all control commands; `reset` and `q` are the suggested next actions but the command set is not restricted
-- **FR-6.5** After showdown, the result is displayed (winner, hand description, pot awarded per winner); the user is prompted to `reset` or `q`
+- **FR-6.5** After showdown, the result is displayed (winner, hand description, pot awarded per winner); the user is prompted to `reset` or `q`. Hand description is the hand rank name as returned by `treys`'s class-to-string mapping (e.g. `Flush`, `Full House`, `Pair`, `High Card`). Tests assert on winner seat, pot amount, and rank name presence; additional detail (key cards) is implementation-optional
 
 > **[SA-4-8]** FR-6.5 requires a "hand description" in the showdown display but does not define what this means. Possible interpretations: (a) the hand rank name only (e.g. "Flush"), (b) the rank name plus the key cards (e.g. "Flush, Ace high"), (c) the full 5-card best hand (e.g. "Ac Kc Qc Jc Tc"), or (d) a combination. The v1 output format for showdown is not cited here. Without a definition, implementations and tests cannot agree on what string to assert.
+> **[PM]** Hand description = the rank class name from `treys` (e.g. "Flush", "Full House", "Pair"). This is the minimum required string; implementations may add key-card detail. Tests assert rank name is present in the output, not the full string. FR-6.5 updated.
 - **FR-6.6** `reset` continues from the current RNG state; it does not reseed from the original `--seed` value. Each successive hand after `reset` advances the RNG deterministically from where the previous hand left off
 
 > **[SA-1-23]** The v2 control commands use different aliases than v1 (`s` vs `auto`, `run` vs `autorun`, `st` vs `style`, `sc` vs `setcards`). The PRD says goal is "simplify interactive REPL command syntax (shorter aliases) compared to v1" but does not state whether the v1 long-form aliases must also be accepted. If a user types `autorun` in the Python REPL, should it work or return an unknown command error? This matters for documentation and user expectations.
@@ -405,9 +413,10 @@ These can be entered at any prompt:
   - Hand evaluator: all hand ranks, kicker resolution, tie scenarios
   - Side pot calculator: 2+ all-ins at different stack sizes, chip conservation across all scenarios
   - Betting validator: all legal/illegal action combinations per street
-  - Equity engine: known-hand scenarios verified against analytically exact values (e.g. AA vs KK heads-up preflop ~82%)
+  - Equity engine: known-hand scenarios verified against analytically exact values. Required assertion: AA vs KK heads-up preflop, AA equity shall be between 81.0% and 83.0% (exact value ≈82.4%; test tolerance ±1.5% to account for 10,000-sample variance)
 
 > **[SA-4-9]** The equity engine test reference value "AA vs KK heads-up preflop ~82%" uses a tilde, making it unsuitable as a concrete test assertion. At what point does this become a hard assertion - i.e., what is the acceptable range for this test to pass? The ±2% tolerance from NFR-2 would allow 80-84%, but if the implementation produces 80.1% it could still be a bug. The test coverage item should specify a target value and the acceptable error band (e.g. "between 81% and 83%") so the test can be written deterministically.
+> **[PM]** NFR-4 updated with a concrete assertion range: AA vs KK heads-up preflop, AA equity between 81.0% and 83.0%. This ±1.5% band is tighter than NFR-2's ±2% and sufficient to catch gross implementation errors while tolerating 10,000-sample variance.
   - Game flow: full hand simulation from setup to showdown, including folded-before-showdown and all-in scenarios
 - **NFR-5 Seeded RNG:** When `--seed <n>` is provided to `sim` or `interactive`, the full run is deterministic. The same seed value always produces the same sequence of dealt cards and random-style player decisions. Different seed values shall produce different sequences. Seeding applies to all random choices in the run
 - **NFR-6 Input validation:** Invalid flags or card notation exit with a descriptive error message and code 1. The error message names the specific invalid input
@@ -441,4 +450,4 @@ These can be entered at any prompt:
 
 ---
 
-*PRD version 0.7 - 2026-06-22*
+*PRD version 0.8 - 2026-06-22*
