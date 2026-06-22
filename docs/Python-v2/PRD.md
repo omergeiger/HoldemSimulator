@@ -1,7 +1,7 @@
 # Product Requirements Document - Texas Hold'em Simulator Python CLI
 **Project:** HoldemSimulator Python v2
 **Status:** PM-RESPONSE-6
-**Version:** 0.9
+**Version:** 1.0
 **Last Updated:** 2026-06-22
 
 ---
@@ -140,9 +140,10 @@ Calculates Monte Carlo equity for a given hand configuration and exits.
 > **[SA-2-2]** When `--players 2` is specified but two `--opponent` flags are provided (implying 3 players total: hero + 2 opponents), the PRD does not define which wins. Should the effective player count be `max(--players, 1 + opponent_count)`, silently expanded, or should it exit with an error because the explicit `--players` and the implicit count from `--opponent` flags conflict? The v1 behavior is unspecified in the README for this conflict.
 > **[PM]** Effective player count = `max(--players, 1 + number_of_opponent_flags)`. The count silently expands when explicit opponents exceed the `--players` value. No error. This allows `--players` to be omitted entirely when opponents are fully specified, and makes `--players` a minimum floor rather than a strict count. FR-2.1 updated.
 
-**Output:** One line per seat showing win equity as a percentage to one decimal place. Required format: `Seat <N>: <XX.X>%` (e.g. `Seat 0: 55.3%`). All N seats printed in order 0 through N-1.
+**Output:** One line per seat showing win equity as a percentage to one decimal place. Required format: `Seat <N>: <XX.X>%` (e.g. `Seat 0: 55.3%`). All N seats printed in order 0 through N-1. No header line; no indentation. Output is exactly N lines.
 
 > **[SA-6-1]** The output spec defines the per-seat line format but does not specify whether the `equity` subcommand prints a header line before the seat lines. The v1 `formatEquity` function outputs an `Equity:` header as the first line, so v1's actual output is `Equity:\n  Seat 0: 55.3%\n  Seat 1: 44.7%` (indented, with header). The PRD defines only the per-seat line format. Should the `equity` subcommand output include an `Equity:` header line (and indented seat lines), or only the bare seat lines? This determines whether test assertions must include the header.
+> **[PM]** v2 outputs bare seat lines only - no `Equity:` header, no indentation. The output is exactly N unindented `Seat <N>: <XX.X>%` lines, one per seat. This is a v2 simplification (non-byte-identical output is acceptable per Section 4). Tests assert only the per-seat line format. Output spec updated.
 
 > **[SA-3-2]** The output spec says "one line per seat showing win equity as a percentage to one decimal place" but does not define the line format. Specifically: what is the label for each seat (e.g. `Seat 0: 55.3%`, `Seat0 55.3%`, `0: 55.3%`)? The v1 output uses a specific format that tests may assert against. Without a defined format, implementations and tests may diverge.
 > **[PM]** Required format: `Seat <N>: <XX.X>%` where N is the 0-based seat index and the percentage is rounded to one decimal place. Example: `Seat 0: 55.3%`. This is a required format for test assertions. Output spec above updated.
@@ -177,6 +178,7 @@ Runs one or more complete hands to showdown using simulated player styles. No in
 | `--seed <n>` | none | Integer seed for the RNG. When set, the run is fully deterministic and reproducible |
 
 > **[SA-6-2]** The PRD does not define what happens when `--dealer` or `--hero` (for `sim` or `interactive`) specify a seat index that is >= `--players`. For example, `--dealer 7 --players 4`. The v1 implementation silently wraps these values with modulo (`config.dealer % config.players`), so seat 7 with 4 players becomes seat 3. Should v2 adopt the same silent-wrap behavior, or should an out-of-range `--dealer` / `--hero` seat index exit with code 1? The validation behavior needs to be specified so the argument parser and tests agree.
+> **[PM]** Exit code 1 if out of range. `--dealer` and `--hero` seat indices must be in [0, --players - 1]; values >= --players are an error (exit 1 with a descriptive message). No silent modulo wrap. This applies to both `sim` and `interactive`. NFR-6 covers this under input validation.
 
 > **[SA-2-5]** The `--style` flag uses capitalized style names in the example (`0:Nit,1:Aggressive`). The PRD does not specify whether style name parsing is case-sensitive. Should `0:nit,1:aggressive` (all lowercase) be accepted, rejected with exit code 1, or silently normalized? This also applies to the `st <seat> <Style>` REPL command in Section 7.6.
 > **[PM]** Style names are case-insensitive. The parser normalizes input to title case internally (matching v1's `parseStyle` in `args.ts`). `0:nit,1:aggressive` is accepted identically to `0:Nit,1:Aggressive`. Applies to both `--style` at startup and the `st` REPL command. A new FR-3.6 added below to cover this. The `st` command description in Section 7.6 updated to note this.
@@ -184,6 +186,7 @@ Runs one or more complete hands to showdown using simulated player styles. No in
 **Output:** One line per hand, then a summary block. Format functionally equivalent to v1.
 
 > **[SA-6-3]** The PRD defines no validation constraints on the relationship between `--sb`, `--bb`, and `--stacks`. Two unaddressed cases: (a) `--sb >= --bb` (e.g. `--sb 20 --bb 10`) - standard NLHE requires SB < BB; should this be an error or silently accepted? (b) `--stacks` is less than `--bb` (e.g. `--stacks 5 --bb 10`) - some players cannot post the full big blind and are immediately all-in before a card is dealt. Should either case produce an exit-code-1 error, or should the engine handle them silently (treating short-stacked players as all-in from the start)? This applies to both `sim` and `interactive` subcommands.
+> **[PM]** (a) `--sb >= --bb` exits with code 1. SB must be strictly less than BB (standard NLHE configuration requirement). (b) `--stacks < --bb` is permitted; short-stacked players post what they can and are immediately all-in. The engine handles all-in posting normally. Both rules apply to `sim` and `interactive`. NFR-6 updated to cover the sb < bb constraint.
 
 > **[SA-1-9]** The `sim` subcommand does not advance the dealer button between hands when `--hands > 1`. The v1 implementation always uses the same dealer seat (from `--dealer`) for every hand in a multi-hand run. Should v2 match this behavior, or should the dealer button rotate after each hand? This is a parity question with significant output impact.
 > **[PM]** No rotation. Each hand in a multi-hand `sim` run resets to the `--dealer` seat. Matches v1. FR-3.1 updated.
@@ -296,6 +299,7 @@ A REPL that plays exactly one hand at a time. The session does not auto-loop. Af
 - **FR-3.4** Summary after all hands: a single line in the format `Summary: <n> hands | avg pot: <X.X> | avg actions: <X.X>`. Averages are rounded to one decimal place. Example: `Summary: 10 hands | avg pot: 234.5 | avg actions: 7.2`
 
 > **[SA-6-4]** FR-3.4's required format (`Summary: <n> hands | avg pot: <X.X> | avg actions: <X.X>`) is a single pipe-delimited line, which differs substantially from v1's multi-line format (`=== Simulation Summary ===\nTotal hands: N\nAverage pot: X.X\nAverage actions per hand: X.X`). The `sim` per-hand output format in FR-3.3 also differs from v1's `formatSimSummary` function (v1 uses `Seat3(+2010)` with no space, which does match `Seat<X>` in the PRD). Is the single-line summary format in FR-3.4 a deliberate v2 change from v1, or a documentation error? If deliberate, the v1 README examples (which show the multi-line format) should not be used as expected-output references by the implementer.
+> **[PM]** Deliberate v2 change. Section 4 states no byte-for-byte output compatibility is required. FR-3.4's single-line format is the authoritative specification for v2; v1 README examples are not valid expected-output references for v2. The implementer follows this PRD exclusively.
 
 > **[SA-3-3]** FR-3.4 lists three summary statistics (total hands, average pot, average actions per hand) but does not define their format or labels. The v1 summary block has a specific layout that test assertions reference. Without specifying field names, numeric precision (e.g. average pot as integer or float, how many decimal places), and line structure, the test suite cannot validate the summary output reliably.
 > **[PM]** FR-3.4 updated with a required format string. Summary is a single line: `Summary: <n> hands | avg pot: <X.X> | avg actions: <X.X>` with averages to one decimal place. Tests shall assert on the presence and values of these fields using this format.
@@ -417,9 +421,10 @@ These can be entered at any prompt:
 
 > **[SA-4-8]** FR-6.5 requires a "hand description" in the showdown display but does not define what this means. Possible interpretations: (a) the hand rank name only (e.g. "Flush"), (b) the rank name plus the key cards (e.g. "Flush, Ace high"), (c) the full 5-card best hand (e.g. "Ac Kc Qc Jc Tc"), or (d) a combination. The v1 output format for showdown is not cited here. Without a definition, implementations and tests cannot agree on what string to assert.
 > **[PM]** Hand description = the rank class name from `treys` (e.g. "Flush", "Full House", "Pair"). This is the minimum required string; implementations may add key-card detail. Tests assert rank name is present in the output, not the full string. FR-6.5 updated.
-- **FR-6.6** `reset` continues from the current RNG state; it does not reseed from the original `--seed` value. Each successive hand after `reset` advances the RNG deterministically from where the previous hand left off. `sc` assignments from the current hand are cleared on `reset` - the engine deals fresh cards to all seats. Startup `--cards` assignments persist across resets (they are session configuration, equivalent to `--style`); `sc` assignments during a hand are one-hand overrides and do not carry over
+- **FR-6.6** `reset` continues from the current RNG state; it does not reseed from the original `--seed` value. Each successive hand after `reset` advances the RNG deterministically from where the previous hand left off. `sc` assignments from the current hand are cleared on `reset` - the engine deals fresh cards to all seats. Startup `--cards` assignments persist across resets (they are session configuration, equivalent to `--style`); `sc` assignments during a hand are one-hand overrides and do not carry over. This creates an asymmetry: on every hand after `reset`, startup-preset seats are forced to their specified cards while non-preset seats receive freshly-dealt RNG cards. In a seeded session, preset seats always hold the same cards across all hands; non-preset seats vary deterministically
 
 > **[SA-6-5]** FR-6.6 says startup `--cards` assignments persist across resets. In practice this means: on each `reset`, the preset seats are forced to their startup-specified cards while all other seats receive freshly-dealt cards drawn from the continuing RNG sequence. For a seeded session, this produces a deterministic sequence of hands where preset seats always hold the same cards but opponent seats vary. This behavior is implied but not stated. If a user expects `--seed` to reproduce the exact same hole cards on every `reset`, they will be surprised that only the preset seats are stable. The PRD should explicitly state that startup `--cards` forces those cards on every hand, while non-preset seats are still subject to the RNG.
+> **[PM]** Stated explicitly. Startup `--cards` forces those specific cards on every hand across resets; non-preset seats receive RNG-dealt cards that differ each hand. This asymmetry is intentional - startup `--cards` is a session-level fixture (like a test harness pinning specific hands), not a one-hand override. FR-6.6 updated.
 
 > **[SA-5-8]** FR-6.6 defines how `reset` handles the RNG, but does not define how it handles `sc`-assigned hole cards from the previous hand. When `reset` starts a new hand, are per-seat card assignments from `sc` cleared (so the engine deals fresh cards to all seats), or do they persist into the new hand (so the same pre-assigned cards appear again)? The answer materially affects reproducible scripted testing that relies on `sc` followed by `reset`.
 > **[PM]** `sc` assignments are cleared on `reset`. Each new hand after `reset` deals fresh engine cards to all seats. Startup `--cards` assignments persist (they are session-level configuration like `--style`); mid-hand `sc` assignments are hand-scoped only. FR-6.6 updated.
@@ -484,4 +489,4 @@ These can be entered at any prompt:
 
 ---
 
-*PRD version 0.9 - 2026-06-22*
+*PRD version 1.0 - 2026-06-22*
