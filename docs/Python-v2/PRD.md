@@ -84,6 +84,8 @@ Four simulation styles govern how simulated players choose actions:
 | `Passive` | Checks when possible; calls when facing a bet; bets or raises ~10% of the time at minimum size (applies to both open-bets and re-raises) |
 | `Aggressive` | Bets or raises 75% of the time at pot size; if stack is insufficient for a full pot-sized bet/raise, bets all-in instead. In the remaining 25%: checks when no bet is facing, calls when facing a bet |
 
+> **[SA-3-1]** The table lists four simulation styles but only three rows are defined (Random, Passive, Aggressive). The `Nit` row appears after the [PM] response block for SA-2-1 rather than inside the table itself, which may be a formatting artifact. Regardless of how the table renders, it is worth confirming: does the PRD intend exactly four styles (Random, Passive, Aggressive, Nit), and is the `Nit` entry below definitively the fourth row of this same table?
+
 > **[SA-2-1]** The Aggressive style says "goes all-in when available" without clarifying whether this means all-in is always chosen (100% of the time, overriding the 75%/25% split) or only in the remaining 25% non-bet cases. The phrase "when available" reads as "if all-in is a legal action, always take it," which would mean Aggressive players never check or call - they always go all-in. This conflicts with "bets or raises ~75% of the time" implying 25% of the time they do something else. What exactly does the Aggressive style do in the 25% non-aggression case, and does all-in override that?
 > **[PM]** "Goes all-in when available" was imprecise. The distribution is always 75% aggressive / 25% passive. Within the 75% aggressive path: bet/raise at pot size, or all-in if the player's stack is less than the pot-sized amount. All-in does not override the 25% non-aggressive path. Aggressive style description updated in the table above to be explicit.
 | `Nit` | Folds when cached equity for that seat is below 33%; calls or checks otherwise. Never triggers a new equity calculation. When no equity has been cached, falls back to Passive behavior (never folds from style alone) |
@@ -129,6 +131,8 @@ Calculates Monte Carlo equity for a given hand configuration and exits.
 > **[PM]** Effective player count = `max(--players, 1 + number_of_opponent_flags)`. The count silently expands when explicit opponents exceed the `--players` value. No error. This allows `--players` to be omitted entirely when opponents are fully specified, and makes `--players` a minimum floor rather than a strict count. FR-2.1 updated.
 
 **Output:** One line per seat showing win equity as a percentage to one decimal place.
+
+> **[SA-3-2]** The output spec says "one line per seat showing win equity as a percentage to one decimal place" but does not define the line format. Specifically: what is the label for each seat (e.g. `Seat 0: 55.3%`, `Seat0 55.3%`, `0: 55.3%`)? The v1 output uses a specific format that tests may assert against. Without a defined format, implementations and tests may diverge.
 
 **Exit codes:** `0` on success, `1` on invalid input.
 
@@ -246,6 +250,8 @@ A REPL that plays a single hand step by step. Displays game state after each act
 > **[PM]** Action count = all entries in the action log, including forced blind postings. Street card deals (flop, turn, river) are not counted. This matches v1's implementation where the action log records both forced and voluntary player decisions. In a 2-player preflop-only hand: SB posts (1), BB posts (2), SB calls or folds (3), optional BB check (4) = 3-4 actions, consistent with v1 examples. FR-3.3 updated.
 
 - **FR-3.4** Summary after all hands includes: total hands, average pot, average actions per hand
+
+> **[SA-3-3]** FR-3.4 lists three summary statistics (total hands, average pot, average actions per hand) but does not define their format or labels. The v1 summary block has a specific layout that test assertions reference. Without specifying field names, numeric precision (e.g. average pot as integer or float, how many decimal places), and line structure, the test suite cannot validate the summary output reliably.
 - **FR-3.5** When `--seed` is set, the full run is deterministic: same seed always produces the same sequence of dealt cards and random-style actions
 - **FR-3.6** Style names in `--style` (and in the `st` REPL command) are case-insensitive. The parser normalizes input to title case. `nit`, `NIT`, and `Nit` are all accepted as `Nit`
 
@@ -340,7 +346,11 @@ These can be entered at any prompt:
 
 - **FR-6.1** All control commands use short aliases (1-3 characters) as primary input
 - **FR-6.2** `eq` runs Monte Carlo synchronously using 10,000 samples (hard-coded) and prints win equity per active seat before returning to the prompt. Folded players are excluded from output. Active players' percentages sum to 100%
+
+> **[SA-3-4]** FR-6.2 says `eq` runs equity for "active (non-folded) players" but does not specify how hole cards are sampled for opponents who have not had their cards set via `sc`. In a live hand mid-street, active opponents' hole cards may be unknown (if fullinfo is off). Does `eq` sample unknown opponent cards randomly from the remaining deck (excluding community cards and known hole cards), mirroring the `equity` subcommand's Monte Carlo approach? Or does it only report equity for seats with explicitly set cards?
 - **FR-6.3** `sc` is permitted on any seat at any time (including folded and all-in players); changes take effect immediately and are used at showdown. `sc` validates that the specified cards are not already assigned to the board or another seat; duplicate card assignment prints an error and does not apply
+
+> **[SA-3-5]** FR-6.3 says `sc` validates that the specified cards are not already assigned to the board "or another seat," but does not define what happens when a user tries to assign cards to a seat that already has cards dealt to it from the normal dealing phase (i.e., overwriting cards that the engine assigned). Is overwriting the engine-dealt cards for a seat silently permitted (the new cards replace the old ones), or is it an error? If permitted, can a user use `sc` to change the hero's own hole cards mid-hand?
 
 > **[SA-2-6]** FR-6.2 says `eq` prints results "per seat" but does not specify whether folded players are included in the equity output. In v1, folded players are shown with 0% equity or excluded from the `eq` output mid-hand. If folded players are included, their equity should be 0% (they cannot win). If excluded, the remaining percentages should still sum to 100%. The PRD does not define this behavior.
 > **[PM]** Only active (non-folded) players are included in `eq` output. Folded players are excluded from the display entirely. The percentages of active players sum to 100%. FR-6.2 updated.
@@ -379,6 +389,8 @@ These can be entered at any prompt:
 - **NFR-5 Seeded RNG:** When `--seed <n>` is provided to `sim` or `interactive`, the full run is deterministic. The same seed value always produces the same sequence of dealt cards and random-style player decisions. Different seed values shall produce different sequences. Seeding applies to all random choices in the run
 - **NFR-6 Input validation:** Invalid flags or card notation exit with a descriptive error message and code 1. The error message names the specific invalid input
 - **NFR-7 Python version:** The implementation targets Python 3.10 or later. Hand evaluation shall use the `treys` library (battle-tested lookup-table evaluator), consistent with v1's use of `pokersolver`. All other engine logic - game flow, betting rules, side pot calculation, equity Monte Carlo sampling - is implemented from scratch in Python and is the primary verification target
+
+> **[SA-3-6]** NFR-7 specifies Python 3.10 as the minimum version but does not state which Python 3.10+ language features may be used. Specifically, `match`/`case` (structural pattern matching) was introduced in 3.10, and `tomllib` in 3.11. If the target deployment environment is constrained (e.g. a CI runner pinned to 3.10.x), the use of 3.11+ features would silently break it. Is there a maximum Python version, or a specific version to target for CI?
 
 > **[SA-1-27]** NFR-2 says Monte Carlo results shall be within ±2% of exact values at 10,000 samples, but this tolerance is given for all scenarios without qualification. For rare hand combinations (e.g. 9-player scenarios with multiple unknown hands), the variance at 10,000 samples may inherently exceed ±2%. Is the ±2% tolerance specifically scoped to heads-up and small-N scenarios, or is it a universal requirement?
 > **[PM]** The ±2% tolerance is universal and achievable. At 9 players each seat has ~11% equity; standard error = sqrt(0.11 × 0.89 / 10000) ≈ 0.3%, so 2-sigma is ~0.6%. The ±2% bound is very conservative even at 9 players. NFR-2 stands as written.
