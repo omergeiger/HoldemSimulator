@@ -1,7 +1,7 @@
 # Product Requirements Document - Texas Hold'em Simulator Python CLI
 **Project:** HoldemSimulator Python v2
-**Status:** DRAFTING
-**Version:** 0.2
+**Status:** SA-REVIEW-1
+**Version:** 0.3
 **Last Updated:** 2026-06-22
 
 ---
@@ -257,4 +257,4 @@ These can be entered at any prompt:
 
 ---
 
-*PRD version 0.2 - 2026-06-22*
+*PRD version 0.3 - 2026-06-22*
