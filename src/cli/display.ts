@@ -173,7 +173,8 @@ export function formatEquity(equityPerPlayer: Record<number, number>): string {
 
 export function formatShowdown(
   state: GameState,
-  winners: Array<{ seatIndex: number; potWon: number }>
+  winners: Array<{ seatIndex: number; potWon: number }>,
+  startingStacks?: number[]
 ): string {
   const lines = ['=== SHOWDOWN ==='];
 
@@ -202,7 +203,21 @@ export function formatShowdown(
   lines.push('');
   lines.push('Final stacks:');
   for (const player of state.players) {
-    lines.push(`  Seat ${player.seatIndex} (${player.positionLabel}): ${player.stack}`);
+    const potWon = bySeaf[player.seatIndex] ?? 0;
+    const finalStack = player.stack + potWon;
+    const startingStack = startingStacks?.[player.seatIndex];
+
+    let stackStr: string;
+    if (potWon > 0) {
+      stackStr = `${player.stack} + ${potWon} = ${finalStack}`;
+    } else if (startingStack !== undefined && finalStack < startingStack) {
+      const loss = startingStack - finalStack;
+      stackStr = `${startingStack} - ${loss} = ${finalStack}`;
+    } else {
+      stackStr = `${finalStack}`;
+    }
+
+    lines.push(`  Seat ${player.seatIndex} (${player.positionLabel}): ${stackStr}`);
   }
 
   return lines.join('\n');

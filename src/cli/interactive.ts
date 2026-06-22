@@ -444,7 +444,8 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
               session.state = advanceStreet(session.state);
             }
             const winners = getWinners(session.state);
-            process.stdout.write('\n' + formatShowdown(session.state, winners) + '\n');
+            const startingStacks = session.state.players.map(() => session.config.stacks);
+            process.stdout.write('\n' + formatShowdown(session.state, winners, startingStacks) + '\n');
             process.stdout.write('\nType "again" for new hand or "quit" to exit.\n');
           } else {
             printState();
@@ -571,7 +572,8 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
           session.state = advanceStreet(session.state);
         }
         const winners = getWinners(session.state);
-        process.stdout.write('\n' + formatShowdown(session.state, winners) + '\n');
+        const startingStacks = session.state.players.map(() => session.config.stacks);
+        process.stdout.write('\n' + formatShowdown(session.state, winners, startingStacks) + '\n');
         process.stdout.write('\nType "again" for new hand or "quit" to exit.\n');
       } else {
         printState();
