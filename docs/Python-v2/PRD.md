@@ -1,7 +1,7 @@
 # Product Requirements Document - Texas Hold'em Simulator Python CLI
 **Project:** HoldemSimulator Python v2
 **Status:** DRAFTING
-**Version:** 0.1
+**Version:** 0.2
 **Last Updated:** 2026-06-22
 
 ---
@@ -242,7 +242,7 @@ These can be entered at any prompt:
   - Game flow: full hand simulation from setup to showdown, including folded-before-showdown and all-in scenarios
 - **NFR-5 Seeded RNG:** When `--seed <n>` is provided to `sim` or `interactive`, the full run is deterministic. The same seed value always produces the same sequence of dealt cards and random-style player decisions. Different seed values shall produce different sequences. Seeding applies to all random choices in the run
 - **NFR-6 Input validation:** Invalid flags or card notation exit with a descriptive error message and code 1. The error message names the specific invalid input
-- **NFR-7 Python version:** The implementation targets Python 3.10 or later. No external poker libraries (hand evaluation is implemented from scratch to maximize logic verification value)
+- **NFR-7 Python version:** The implementation targets Python 3.10 or later. Hand evaluation shall use the `treys` library (battle-tested lookup-table evaluator), consistent with v1's use of `pokersolver`. All other engine logic - game flow, betting rules, side pot calculation, equity Monte Carlo sampling - is implemented from scratch in Python and is the primary verification target
 
 ---
 
@@ -253,7 +253,8 @@ These can be entered at any prompt:
 | 1 | Should `--seed` produce identical output to v1 for the same logical scenario (same cards, same styles)? Not required since the implementations are independent, but worth a PM note. | PM | Resolved: No. Seeds are internal to the Python implementation. Cross-implementation reproducibility is not a goal |
 | 2 | Should `interactive` support piped stdin for scripted testing? | PM | Resolved: Not required. Test suite covers engine logic directly. REPL is terminal-only |
 | 3 | Python packaging (`pyproject.toml`, `pip install -e .`) | PM | Deferred: standalone script only for now; packaging is a post-v2 extension |
+| 4 | Should hand evaluation use `treys` or be implemented from scratch? | PM | Resolved: use `treys`. Game engine logic (betting, side pots, equity sampling) is the verification target, consistent with v1's use of `pokersolver` |
 
 ---
 
-*PRD version 0.1 - 2026-06-22*
+*PRD version 0.2 - 2026-06-22*
