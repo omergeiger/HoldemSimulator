@@ -60,6 +60,8 @@ At any point in a hand, the state includes:
 
 One seat is designated as the hero. The hero's hole cards are always shown face-up. All other players' hole cards are hidden by default. The `fullinfo` toggle reveals all hole cards - see FR-5.3.
 
+> **[SA-1-1]** FR-5.3 is referenced here but the section numbering in Section 7 uses FR-4.3 for the fullinfo toggle. The cross-reference is inconsistent and will confuse the implementer.
+
 ### 5.3 Card Notation
 
 Cards are written as `<rank><suit>` with no space. Ranks: `2 3 4 5 6 7 8 9 T J Q K A`. Suits: `h` (hearts) `d` (diamonds) `c` (clubs) `s` (spades). Multiple cards are comma-separated: `Ah,Kd`.
@@ -67,6 +69,8 @@ Cards are written as `<rank><suit>` with no space. Ranks: `2 3 4 5 6 7 8 9 T J Q
 ### 5.4 Equity
 
 Win equity is the probability (%) that each player wins the hand given currently known cards, calculated via Monte Carlo simulation. Equity is computed from the hero's perspective: known inputs are (a) hero's hole cards, (b) any opponent hole cards explicitly set by the user, and (c) dealt community cards. All other hole cards and undealt community cards are sampled randomly per run.
+
+> **[SA-1-2]** "Win equity" is not defined to include or exclude ties. The v1 README labels the output as "win equity" but in practice the `equity` subcommand includes split-pot scenarios. Does a tie count as a fractional win for each involved player (e.g. each gets 0.5 when two players tie), or is it excluded from the win-rate calculation entirely? This matters for verified test values like AA vs KK ~82%.
 
 ### 5.5 Player Styles
 
@@ -81,6 +85,10 @@ Four simulation styles govern how simulated players choose actions:
 
 Default style for all seats is `Random` unless overridden.
 
+> **[SA-1-3]** The Nit style says "cached equity" but never specifies how or when that cache is populated in the Python v2 context. In v1 (`interactive.ts`), the cache is the `latestEquity` from the last `eq` command run in the REPL. In `sim`, no equity is computed at all, so the Nit's cache would always be null. What should the Nit style do in `sim` when no equity has been calculated - fold always, call always, or use some fallback?
+
+> **[SA-1-4]** The `Passive` style description says "raises ~10% at minimum size" but is ambiguous about whether "raises" here means re-raises only or also first-in bets. Does the Passive style open-bet on an unchecked street 10% of the time, or does it only check and call, and raise only when facing a bet?
+
 ---
 
 ## 6. Subcommands
@@ -92,6 +100,8 @@ python holdem.py [interactive|sim|equity] [options]
 ```
 
 If no subcommand is given, `interactive` is assumed.
+
+> **[SA-1-5]** The PRD states "if no subcommand is given, `interactive` is assumed" but does not specify what happens when the first argument begins with `--` (e.g. `python holdem.py --players 3`). The v1 implementation explicitly handles this case (treating `--`-prefixed first args as interactive mode flags). This edge case should be defined.
 
 ### 6.1 `equity`
 
@@ -110,6 +120,12 @@ Calculates Monte Carlo equity for a given hand configuration and exits.
 **Output:** One line per seat showing win equity as a percentage to one decimal place.
 
 **Exit codes:** `0` on success, `1` on invalid input.
+
+> **[SA-1-6]** The `equity` subcommand does not require `--hero` to be specified. If `--hero` is omitted, the hero seat has an unknown hand just like an opponent. Is that valid input? The current flag table says default is "none" with no mention of it being required. But then "equity is computed from the hero's perspective" in Section 5.4 implies a hero hand is needed. What should happen when `--hero` is omitted?
+
+> **[SA-1-7]** When `--players 4` is specified alongside `--opponent Ah,Kd --opponent Qh,Qd` (2 explicit opponents), the implied player count is max(4, 1+2)=4, meaning there is one additional unknown opponent. The PRD doesn't specify what output row labels look like in this scenario - are all 4 seats printed, or only seats with explicit cards? The v1 implementation prints all seats (0 through N-1).
+
+> **[SA-1-8]** The board is described as "0-5 community cards already dealt" but the valid counts for a real poker board mid-hand are 0, 3, 4, or 5 (preflop, flop, turn, river). Should 1 or 2 board cards be rejected as invalid, or silently accepted? The PRD does not address this.
 
 ### 6.2 `sim`
 
@@ -131,6 +147,12 @@ Runs one or more complete hands to showdown using simulated player styles. No in
 
 **Output:** One line per hand, then a summary block. Format functionally equivalent to v1.
 
+> **[SA-1-9]** The `sim` subcommand does not advance the dealer button between hands when `--hands > 1`. The v1 implementation always uses the same dealer seat (from `--dealer`) for every hand in a multi-hand run. Should v2 match this behavior, or should the dealer button rotate after each hand? This is a parity question with significant output impact.
+
+> **[SA-1-10]** In multi-hand `sim` runs with `--hands > 1`, do player stacks persist between hands (so players can bust out) or reset to the starting stack each hand? The v1 implementation resets stacks for every hand. The PRD is silent on this point.
+
+> **[SA-1-11]** The `--seed` flag seeds the RNG, but the PRD does not define the scope of seeding. Specifically: does the seed apply to (a) card dealing only, (b) card dealing and style-based random choices, or (c) all random operations including Monte Carlo equity calls within interactive mode? NFR-5 says "all random choices in the run" but the equity engine uses Monte Carlo which is also random. Should a seeded `sim` run also seed any equity computations triggered by Nit style?
+
 ### 6.3 `interactive`
 
 A REPL that plays a single hand step by step. Displays game state after each action and waits for a command at each prompt.
@@ -150,6 +172,8 @@ A REPL that plays a single hand step by step. Displays game state after each act
 | `--cards <seat:c1,c2>` | none | Pre-assign hole cards to a seat. Repeatable |
 | `--seed <n>` | none | Integer seed for the RNG. Deterministic card dealing |
 
+> **[SA-1-12]** The `--fullinfo` flag default is listed as "on" in the interactive flag table, but this contradicts the game's stated design in Section 5.2 where "other players' hole cards are hidden by default." Having fullinfo on by default means all hole cards are shown at startup, which could be surprising for users who expect normal poker visibility rules. Should the default be `off` instead, or is this intentional for the developer-verification use case?
+
 ---
 
 ## 7. Functional Requirements
@@ -166,12 +190,20 @@ A REPL that plays a single hand step by step. Displays game state after each act
 - **FR-1.8** Hand rankings follow standard NLHE: high card, pair, two pair, three of a kind, straight, flush, full house, four of a kind, straight flush. Kicker resolution is correct
 - **FR-1.9** At showdown, winning hand(s) are identified, pot(s) awarded, and results displayed. Ties split the pot
 
+> **[SA-1-13]** FR-1.5 states "min-raise equals the previous raise size" but does not define the min-raise for the first bet on a new street (when there has been no previous raise). Standard NLHE rules set the opening bet minimum at 1 big blind. This edge case is unspecified.
+
+> **[SA-1-14]** FR-1.6 says "the excess is returned from the pot" but the correct mechanics are: excess from other players who called more than the all-in amount is not placed into the main pot at all - it is either refunded immediately or forms a side pot to which the all-in player has no claim. The wording implies a single pot from which chips are returned, which does not match the side pot split scenario. Is the intent here simply that chip conservation is maintained (no chips are lost), or is this trying to describe a specific pot return mechanic?
+
+> **[SA-1-15]** FR-1.9 states "Ties split the pot" but does not specify rounding behavior when a pot does not divide evenly. Standard poker rules award the odd chip to the first seat clockwise of the dealer. This rounding rule needs to be defined to pass chip-conservation tests for odd pots.
+
 ### 7.2 Equity Subcommand
 
 - **FR-2.1** `equity` runs Monte Carlo simulation and prints win percentages per seat, then exits
 - **FR-2.2** Unknown opponent hands are sampled from the remaining deck on each run; dead cards are excluded
 - **FR-2.3** Known hands (`--opponent`) are held fixed across all runs
 - **FR-2.4** Invalid card input (unrecognized rank/suit, duplicate cards) exits with code 1 and an error message
+
+> **[SA-1-16]** FR-2.2 says "dead cards are excluded" but does not define what counts as a "dead card" in this context. If only the hero and some opponents are given, are the unspecified opponents' cards considered dead (removed from the sampling deck across all runs) or are they re-sampled fresh each run? This is the core Monte Carlo mechanic and needs to be precisely stated.
 
 ### 7.3 Sim Subcommand
 
@@ -181,6 +213,10 @@ A REPL that plays a single hand step by step. Displays game state after each act
 - **FR-3.4** Summary after all hands includes: total hands, average pot, average actions per hand
 - **FR-3.5** When `--seed` is set, the full run is deterministic: same seed always produces the same sequence of dealt cards and random-style actions
 
+> **[SA-1-17]** FR-3.2 references "FR-3.4 in v1 core concept terms" which is confusing - FR-3.4 in this PRD describes the summary output, not player styles. This is a dangling v1 internal reference that should be removed or corrected.
+
+> **[SA-1-18]** FR-3.3 says format is "functionally equivalent to v1" but the v1 output format includes multi-winner lines such as `winner=Seat0(+30), Seat1(+90)`. The PRD does not spell out what "functionally equivalent" means for the Python output. Is the exact string format (field names, delimiter, order) required, or only that winner and pot information is present?
+
 ### 7.4 Interactive Subcommand - Game State Display
 
 - **FR-4.1** After each action, the full game state is printed: street header, board cards, pot, player list (seat, position label, hero marker, stack, card display, status markers)
@@ -188,6 +224,10 @@ A REPL that plays a single hand step by step. Displays game state after each act
 - **FR-4.3** `fullinfo` mode (on by default, toggled via `fi`) shows all hole cards face-up regardless of hero status
 - **FR-4.4** Active player is marked with `<-- acting`. Folded players are marked `[FOLDED]`. All-in players are marked `[ALL-IN]`
 - **FR-4.5** Legal actions for the current player are listed at the prompt
+
+> **[SA-1-19]** FR-4.1 lists "position label" as part of the player list display but does not define what position labels are used. The v1 output uses labels like `BTN`, `SB`, `BB`, `UTG`, `HJ`, `CO` and `BTN/SB` for heads-up. Are the same labels required for v2, and is there a required mapping for all player counts (2-9)?
+
+> **[SA-1-20]** FR-4.1 says the state is printed "after each action" but in v1, the state is also printed at the start of each new street (when a community card is dealt) even without a user action. Is state display triggered only on user/simulated actions, or also on street transitions?
 
 ### 7.5 Interactive Subcommand - Action Commands
 
@@ -204,6 +244,10 @@ These commands are entered when a player needs to act:
 
 - **FR-5.1** Action commands shall be single-character or two-character aliases. Longer aliases (e.g. `fold`, `check`) may be accepted but are not required
 - **FR-5.2** Bet and raise amounts are validated against NLHE rules; invalid amounts print an error and re-prompt without advancing state
+
+> **[SA-1-21]** FR-5.1 says longer aliases "may be accepted but are not required." This creates a testing ambiguity: if the test suite sends `fold` as input, does it pass or fail? The PRD should either require long aliases (for test coverage) or explicitly prohibit testing against them.
+
+> **[SA-1-22]** The `r <amount>` command is described as "total raise amount" but it is not specified whether this is the total bet after the raise (i.e. the amount to put in the pot including the call) or the raise increment on top of the current bet. The v1 implementation uses total raise amount (inclusive of the call). This needs to be unambiguous for the implementer.
 
 ### 7.6 Interactive Subcommand - Control Commands
 
@@ -227,6 +271,14 @@ These can be entered at any prompt:
 - **FR-6.4** `run` simulates all remaining actions and displays the showdown result; after completion, `reset` or `q` are the valid next commands
 - **FR-6.5** After showdown, the result is displayed (winner, hand description, pot awarded per winner); the user is prompted to `reset` or `q`
 
+> **[SA-1-23]** The v2 control commands use different aliases than v1 (`s` vs `auto`, `run` vs `autorun`, `st` vs `style`, `sc` vs `setcards`). The PRD says goal is "simplify interactive REPL command syntax (shorter aliases) compared to v1" but does not state whether the v1 long-form aliases must also be accepted. If a user types `autorun` in the Python REPL, should it work or return an unknown command error? This matters for documentation and user expectations.
+
+> **[SA-1-24]** FR-6.4 says after `run` completes, "`reset` or `q` are the valid next commands." It is not specified whether other control commands (`eq`, `log`, `fi`) remain valid after showdown. The v1 implementation continues to accept all commands after autorun. Should v2 restrict the command set post-showdown, or is the FR describing only what is prompt-suggested rather than what is enforced?
+
+> **[SA-1-25]** The `eq` command in interactive mode is not specified to have a configurable sample count. FR-6.2 says it "runs Monte Carlo" but does not state how many samples. The v1 implementation hard-codes 10,000 samples for the REPL `eq` command. Should the Python v2 `eq` command use the same hard-coded value, or should it respect a configurable default?
+
+> **[SA-1-26]** The `sc` command (set cards) does not define what happens when it is used after the hand is already in progress and the target seat is all-in or folded. Should `sc` be allowed for folded/all-in players during an active hand?
+
 ---
 
 ## 8. Non-Functional Requirements
@@ -243,6 +295,14 @@ These can be entered at any prompt:
 - **NFR-5 Seeded RNG:** When `--seed <n>` is provided to `sim` or `interactive`, the full run is deterministic. The same seed value always produces the same sequence of dealt cards and random-style player decisions. Different seed values shall produce different sequences. Seeding applies to all random choices in the run
 - **NFR-6 Input validation:** Invalid flags or card notation exit with a descriptive error message and code 1. The error message names the specific invalid input
 - **NFR-7 Python version:** The implementation targets Python 3.10 or later. Hand evaluation shall use the `treys` library (battle-tested lookup-table evaluator), consistent with v1's use of `pokersolver`. All other engine logic - game flow, betting rules, side pot calculation, equity Monte Carlo sampling - is implemented from scratch in Python and is the primary verification target
+
+> **[SA-1-27]** NFR-2 says Monte Carlo results shall be within ±2% of exact values at 10,000 samples, but this tolerance is given for all scenarios without qualification. For rare hand combinations (e.g. 9-player scenarios with multiple unknown hands), the variance at 10,000 samples may inherently exceed ±2%. Is the ±2% tolerance specifically scoped to heads-up and small-N scenarios, or is it a universal requirement?
+
+> **[SA-1-28]** NFR-4 lists "Betting validator" as a required test area but the PRD does not separately define what module or interface the betting validator exposes. Is this a standalone module (like the side pot calculator called out in FR-1.7), or is it expected to be tested through the game engine? The implementation plan will need a defined API here.
+
+> **[SA-1-29]** NFR-7 specifies `treys` as the hand evaluation library, but `treys` has had multiple PyPI forks (`treys`, `deuces`, `treys2`) with different maintenance states. Which specific package name and minimum version is required? The implementer needs to know the exact `pip install` target.
+
+> **[SA-1-30]** NFR-7 draws a boundary between what `treys` handles and what is "implemented from scratch." Specifically, `treys` uses its own internal card representation (integer encoding). The PRD does not specify whether the Python engine should use `treys` card objects internally, or convert between `treys` and a native Python card representation only at evaluation time. This architectural boundary affects all engine modules.
 
 ---
 
