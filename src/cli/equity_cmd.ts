@@ -225,8 +225,11 @@ export function runEquityCommand(config: EquityConfig): EquityCommandResult | Eq
     seen.add(key);
   }
 
+  // Ensure player count covers all explicitly provided opponents
+  const effectivePlayers = Math.max(config.players, 1 + opponentCards.length);
+
   // Build game state
-  const state = buildEquityGameState(heroCards, opponentCards, boardCards, config.players);
+  const state = buildEquityGameState(heroCards, opponentCards, boardCards, effectivePlayers);
 
   // Run Monte Carlo
   const equityResult = runMonteCarloAccurate(state, config.samples);
