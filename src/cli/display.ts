@@ -41,7 +41,8 @@ export function formatCard(card: Card): string {
 export function formatGameState(
   state: GameState,
   legalActions: LegalAction[],
-  branchState?: BranchState
+  branchState?: BranchState,
+  fullinfo?: boolean
 ): string {
   const lines: string[] = [];
 
@@ -83,7 +84,8 @@ export function formatGameState(
       : '';
 
     let holeCardsStr: string;
-    if (player.isHero) {
+    const showCards = fullinfo || player.isHero || player.holeCards[0].explicitlySet;
+    if (showCards) {
       const c1 = formatCard(player.holeCards[0].card);
       const c2 = formatCard(player.holeCards[1].card);
       holeCardsStr = `[${c1} ${c2}]`;
@@ -105,6 +107,7 @@ export function formatGameState(
     }
     lines.push('Input: f=fold, ch=check, c=call, b <amount>=bet, r <amount>=raise, a=all-in');
     lines.push('       eq=equity, auto=simulate one, autorun=run to end, style <seat> <Style>');
+    lines.push('       setcards <seat> <c1>,<c2>=set cards, fullinfo=toggle visibility');
     lines.push('       branch <index> <action>=branch, original=return to original, reset=new hand');
   } else {
     lines.push('(Waiting - no acting player)');

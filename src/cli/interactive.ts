@@ -8,7 +8,7 @@
  * Also exports runInteractiveSession(config) for the full readline-driven REPL.
  */
 
-import type { GameState } from '../engine/types.js';
+import type { GameState, Card, CardState, Rank, Suit } from '../engine/types.js';
 import type { LegalAction } from '../engine/actionValidator.js';
 import type { BranchState, ActionSnapshot } from '../engine/types.js';
 import type { PlayerStyle } from '../engine/simulationStyles.js';
@@ -146,6 +146,8 @@ export type CommandType =
   | { type: 'log' }
   | { type: 'style'; seat: number; style: PlayerStyle }
   | { type: 'branch'; index: number; action: LegalAction }
+  | { type: 'fullinfo' }
+  | { type: 'setcards'; seat: number; cards: string[] }
   | { type: 'unknown'; input: string };
 
 export interface CommandParseResult {
@@ -238,6 +240,26 @@ export function parseCommandInput(input: string): CommandParseResult | CommandPa
       return { ok: true, command: { type: 'branch', index, action: action.action } };
     }
 
+    case 'fullinfo':
+      return { ok: true, command: { type: 'fullinfo' } };
+
+    case 'setcards': {
+      const seatStr = parts[1];
+      const cardsStr = parts[2];
+      if (!seatStr || !cardsStr) {
+        return { ok: false, message: 'Usage: setcards <seat> <c1>,<c2>  e.g. setcards 1 Ah,Kd' };
+      }
+      const seat = parseInt(seatStr, 10);
+      if (isNaN(seat)) {
+        return { ok: false, message: `Invalid seat index: "${seatStr}"` };
+      }
+      const cards = cardsStr.split(',').map(c => c.trim()).filter(c => c.length > 0);
+      if (cards.length !== 2) {
+        return { ok: false, message: `setcards requires exactly 2 cards, got ${cards.length}` };
+      }
+      return { ok: true, command: { type: 'setcards', seat, cards } };
+    }
+
     default:
       return { ok: true, command: { type: 'unknown', input: trimmed } };
   }
@@ -290,11 +312,12 @@ interface InteractiveSession {
   playerStyles: PlayerStyle[];
   config: InteractiveConfig;
   latestEquity: Record<number, number> | null;
+  fullinfo: boolean;
 }
 
 function createSession(config: InteractiveConfig): InteractiveSession {
   const stacks = Array.from({ length: config.players }, () => config.stacks);
-  const state = initializeGame({
+  let state = initializeGame({
     playerCount: config.players,
     stacks,
     smallBlind: config.sb,
@@ -303,7 +326,15 @@ function createSession(config: InteractiveConfig): InteractiveSession {
     heroSeatIndex: config.hero % config.players,
   });
 
+  const presetCards = config.cards ?? {};
+  if (Object.keys(presetCards).length > 0) {
+    state = applyPresetCards(state, presetCards);
+  }
+
   const playerStyles: PlayerStyle[] = Array.from({ length: config.players }, () => 'Random' as PlayerStyle);
+  for (const [seatStr, style] of Object.entries(config.styles ?? {})) {
+    playerStyles[parseInt(seatStr)] = style;
+  }
 
   return {
     state,
@@ -312,7 +343,93 @@ function createSession(config: InteractiveConfig): InteractiveSession {
     playerStyles,
     config,
     latestEquity: null,
+    fullinfo: config.fullinfo ?? true,
   };
+}
+
+// Apply pre-specified hole cards to a game state.
+// Cards for unspecified seats that conflict with preset cards are re-dealt from remaining deck.
+function applyPresetCards(state: GameState, preset: Record<number, string[]>): GameState {
+  const ALL_RANKS: Rank[] = ['2','3','4','5','6','7','8','9','T','J','Q','K','A'];
+  const ALL_SUITS: Suit[] = ['hearts','diamonds','clubs','spades'];
+
+  // Parse preset cards
+  const presetParsed: Record<number, [Card, Card]> = {};
+  const presetKeys = new Set<string>();
+  for (const [seatStr, strs] of Object.entries(preset)) {
+    const seat = parseInt(seatStr);
+    const c1 = parseCardStr(strs[0]);
+    const c2 = parseCardStr(strs[1]);
+    if (!c1 || !c2) continue;
+    presetParsed[seat] = [c1, c2];
+    presetKeys.add(cardKey(c1));
+    presetKeys.add(cardKey(c2));
+  }
+
+  // Build set of all currently used keys (board + preset)
+  const usedKeys = new Set<string>(presetKeys);
+  for (const cs of state.communityCards) usedKeys.add(cardKey(cs.card));
+
+  // Helper: draw a random card not in usedKeys
+  const drawCard = (): Card => {
+    const available: Card[] = [];
+    for (const rank of ALL_RANKS) {
+      for (const suit of ALL_SUITS) {
+        if (!usedKeys.has(`${rank}:${suit}`)) available.push({ rank, suit });
+      }
+    }
+    return available[Math.floor(Math.random() * available.length)];
+  };
+
+  const newPlayers = state.players.map(player => {
+    if (presetParsed[player.seatIndex]) {
+      const [c1, c2] = presetParsed[player.seatIndex];
+      return {
+        ...player,
+        holeCards: [
+          { card: c1, visible: true, explicitlySet: true },
+          { card: c2, visible: true, explicitlySet: true },
+        ] as [CardState, CardState],
+      };
+    }
+    // Re-deal any randomly-assigned cards that conflict with preset cards
+    let hc0 = player.holeCards[0];
+    let hc1 = player.holeCards[1];
+    if (presetKeys.has(cardKey(hc0.card))) {
+      const drawn = drawCard();
+      usedKeys.add(cardKey(drawn));
+      hc0 = { card: drawn, visible: hc0.visible, explicitlySet: false };
+    } else {
+      usedKeys.add(cardKey(hc0.card));
+    }
+    if (presetKeys.has(cardKey(hc1.card))) {
+      const drawn = drawCard();
+      usedKeys.add(cardKey(drawn));
+      hc1 = { card: drawn, visible: hc1.visible, explicitlySet: false };
+    } else {
+      usedKeys.add(cardKey(hc1.card));
+    }
+    return { ...player, holeCards: [hc0, hc1] as [CardState, CardState] };
+  });
+
+  return { ...state, players: newPlayers };
+}
+
+function cardKey(c: Card): string { return `${c.rank}:${c.suit}`; }
+
+function parseCardStr(s: string): Card | null {
+  if (!s || s.length < 2) return null;
+  const rankMap: Record<string, Rank> = {
+    '2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9',
+    'T':'T','J':'J','Q':'Q','K':'K','A':'A',
+  };
+  const suitMap: Record<string, Suit> = {
+    h:'hearts', d:'diamonds', c:'clubs', s:'spades',
+  };
+  const rank = rankMap[s[0].toUpperCase()];
+  const suit = suitMap[s[1].toLowerCase()];
+  if (!rank || !suit) return null;
+  return { rank, suit };
 }
 
 // ---------------------------------------------------------------------------
@@ -334,7 +451,7 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
 
   const printState = () => {
     const legalActions = getLegalActions(session.state);
-    process.stdout.write('\n' + formatGameState(session.state, legalActions, session.branchState) + '\n');
+    process.stdout.write('\n' + formatGameState(session.state, legalActions, session.branchState, session.fullinfo) + '\n');
   };
 
   process.stdout.write('=== Texas Hold\'em Simulator - Interactive Mode ===\n');
@@ -460,6 +577,58 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
             session.playerStyles[cmd.seat] = cmd.style;
             process.stdout.write(`Seat ${cmd.seat} style set to ${cmd.style}\n`);
           }
+          break;
+        }
+
+        case 'fullinfo': {
+          session = { ...session, fullinfo: !session.fullinfo };
+          process.stdout.write(`Full info: ${session.fullinfo ? 'ON' : 'OFF'}\n`);
+          printState();
+          break;
+        }
+
+        case 'setcards': {
+          const { seat, cards: cardStrs } = cmd;
+          if (seat < 0 || seat >= config.players) {
+            process.stdout.write(`Invalid seat ${seat}. Valid seats: 0-${config.players - 1}\n`);
+            break;
+          }
+          const c1 = parseCardStr(cardStrs[0]);
+          const c2 = parseCardStr(cardStrs[1]);
+          if (!c1) { process.stdout.write(`Invalid card: "${cardStrs[0]}"\n`); break; }
+          if (!c2) { process.stdout.write(`Invalid card: "${cardStrs[1]}"\n`); break; }
+          if (cardKey(c1) === cardKey(c2)) {
+            process.stdout.write(`Error: both cards are the same (${cardStrs[0]})\n`);
+            break;
+          }
+          // Collect all in-use cards (board + every other player's current cards)
+          const usedKeys = new Set<string>();
+          for (const cs of session.state.communityCards) usedKeys.add(cardKey(cs.card));
+          for (const p of session.state.players) {
+            if (p.seatIndex === seat) continue;
+            usedKeys.add(cardKey(p.holeCards[0].card));
+            usedKeys.add(cardKey(p.holeCards[1].card));
+          }
+          const conflicts = [cardStrs[0], cardStrs[1]].filter((s, i) =>
+            usedKeys.has(cardKey(i === 0 ? c1 : c2))
+          );
+          if (conflicts.length > 0) {
+            process.stdout.write(`Error: card(s) already in use: ${conflicts.join(', ')}. Resolve the conflict and try again.\n`);
+            break;
+          }
+          const newPlayers = session.state.players.map(p => {
+            if (p.seatIndex !== seat) return p;
+            return {
+              ...p,
+              holeCards: [
+                { card: c1, visible: true, explicitlySet: true },
+                { card: c2, visible: true, explicitlySet: true },
+              ] as [CardState, CardState],
+            };
+          });
+          session = { ...session, state: { ...session.state, players: newPlayers } };
+          process.stdout.write(`Seat ${seat} cards set to [${cardStrs[0]} ${cardStrs[1]}]\n`);
+          printState();
           break;
         }
 

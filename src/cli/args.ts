@@ -26,6 +26,9 @@ export interface InteractiveConfig {
   bb: number;
   dealer: number;
   hero: number;
+  fullinfo?: boolean;
+  styles?: Record<number, PlayerStyle>;
+  cards?: Record<number, string[]>;
 }
 
 export interface SimConfig {
@@ -115,7 +118,7 @@ export function parseArgs(argv: string[]): ParseResult {
 // ---------------------------------------------------------------------------
 
 function buildInteractiveConfig(argv: string[]): InteractiveConfig | ParseError {
-  const defaults: InteractiveConfig = {
+  const result: InteractiveConfig = {
     subcommand: 'interactive',
     players: 6,
     stacks: 1000,
@@ -123,11 +126,56 @@ function buildInteractiveConfig(argv: string[]): InteractiveConfig | ParseError 
     bb: 10,
     dealer: 0,
     hero: 0,
+    fullinfo: true,
+    styles: {},
+    cards: {},
   };
 
-  const result = { ...defaults };
-  const err = applyCommonFlags(argv, result);
-  if (err) return err;
+  const commonErr = applyCommonFlags(argv, result);
+  if (commonErr) return commonErr;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--fullinfo') {
+      const next = (argv[i + 1] ?? '').toLowerCase();
+      if (next === 'false' || next === '0') { result.fullinfo = false; i++; }
+      else if (next === 'true' || next === '1') { result.fullinfo = true; i++; }
+      // bare --fullinfo with no value means true (default already set)
+    } else if (arg === '--style') {
+      const spec = argv[i + 1] ?? '';
+      for (const pair of spec.split(',')) {
+        const [seatStr, styleStr] = pair.split(':');
+        const seat = parseInt10(seatStr ?? '');
+        const style = parseStyle(styleStr ?? '');
+        if (seat === null) return { ok: false, message: `--style: invalid seat index "${seatStr}"` };
+        if (!style) return { ok: false, message: `--style: invalid style "${styleStr}". Valid: Random, Passive, Aggressive, Nit` };
+        result.styles![seat] = style;
+      }
+      i++;
+    } else if (arg === '--cards') {
+      const spec = argv[i + 1] ?? '';
+      const colonIdx = spec.indexOf(':');
+      if (colonIdx === -1) return { ok: false, message: '--cards format: --cards <seat>:<c1>,<c2>  e.g. --cards 0:Ah,Kd' };
+      const seat = parseInt10(spec.slice(0, colonIdx));
+      if (seat === null) return { ok: false, message: `--cards: invalid seat index "${spec.slice(0, colonIdx)}"` };
+      const cards = parseCards(spec.slice(colonIdx + 1));
+      if (cards.length !== 2) return { ok: false, message: `--cards seat ${seat}: must specify exactly 2 cards` };
+      result.cards![seat] = cards;
+      i++;
+    }
+  }
+
+  // Validate: no duplicate cards across all --cards entries
+  const seenCards = new Set<string>();
+  for (const cardStrs of Object.values(result.cards!)) {
+    for (const card of cardStrs) {
+      if (card.length < 2) return { ok: false, message: `--cards: invalid card "${card}"` };
+      const key = card[0].toUpperCase() + card[1].toLowerCase();
+      if (seenCards.has(key)) return { ok: false, message: `--cards: duplicate card "${card}"` };
+      seenCards.add(key);
+    }
+  }
+
   return result;
 }
 
