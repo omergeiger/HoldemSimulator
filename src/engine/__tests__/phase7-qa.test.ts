@@ -639,8 +639,6 @@ describe('Phase 7 - Integration: full sim hand', () => {
       seed: null,
     };
 
-    const totalInitialChips = config.players * config.stacks;
-
     for (let i = 0; i < 10; i++) {
       const result = runSimCommand(config);
       expect(result.ok).toBe(true);
@@ -790,7 +788,7 @@ describe('Phase 7 - Integration: interactive flow', () => {
     const totalInitial = config.players * config.stacks;
     if (endState.street === 'showdown') {
       try {
-        const winners = getWinners(endState);
+        getWinners(endState);
         const totalFinal = endState.players.reduce((s, p) => s + p.stack, 0);
         expect(Math.abs(totalFinal - totalInitial)).toBeLessThanOrEqual(1);
       } catch {
@@ -871,7 +869,7 @@ describe('Phase 7 - Integration: branch flow', () => {
     expect(newBranchState.branched).toBe(true);
 
     // Return to original
-    const { restoredState: originalRestored, newBranchState: originalBranchState } =
+    const { newBranchState: originalBranchState } =
       returnToOriginal(restoredState, snapshots, newBranchState);
 
     expect(originalBranchState.branched).toBe(false);

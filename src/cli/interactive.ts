@@ -609,7 +609,7 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
             usedKeys.add(cardKey(p.holeCards[0].card));
             usedKeys.add(cardKey(p.holeCards[1].card));
           }
-          const conflicts = [cardStrs[0], cardStrs[1]].filter((s, i) =>
+          const conflicts = [cardStrs[0], cardStrs[1]].filter((_s, i) =>
             usedKeys.has(cardKey(i === 0 ? c1 : c2))
           );
           if (conflicts.length > 0) {
