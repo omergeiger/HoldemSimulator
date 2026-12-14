@@ -8,7 +8,16 @@ command-line tool built on the same engine.
 For poker players who want to set up a hand, see each player's win equity at
 every street, and explore "what if" lines from any decision point.
 
-<!-- VISUAL: browser app mid-hand (table, equity panel, action log), plus CLI `equity` output -->
+![Browser app on the turn: six-handed table, live equity per seat and the action log](docs/images/app-hand.png)
+
+Branching: the same hand, replaying the big blind's flop bet as a check. The
+original line stays greyed out in the log until you return to it.
+
+![Branch from a flop action, with the original line kept in the action log](docs/images/app-branch.png)
+
+The CLI runs on the same engine:
+
+![CLI equity for aces vs kings and a flush draw, and a six-player simulation](docs/images/cli.png)
 
 ## What it does
 
@@ -19,8 +28,8 @@ every street, and explore "what if" lines from any decision point.
 - **Interactive play:** 2-9 players, custom blinds, stacks, dealer and hero
   seat, optional fixed hole cards; enter actions yourself or let a style act.
 - **Branching:** pick any entry in the action log, replace that action and
-  continue from there, then return to the original line. The current hand
-  survives a page reload (session storage).
+  continue from there, then return to the original line. The current hand is
+  saved in session storage and restored on reload (see Known issues).
 - **CLI:** `equity`, `sim` (headless hands) and `interactive` (a REPL)
   subcommands. Details: [`src/cli/README.md`](src/cli/README.md).
 
@@ -58,7 +67,7 @@ node dist-cli/cli.js interactive
 Checks:
 
 ```bash
-npm test -- --run    # vitest, 349 tests
+npm test -- --run    # vitest, 353 tests
 npm run lint
 npm run build        # type-check and production build to dist/
 ```
@@ -95,9 +104,13 @@ and pairs with
 Working tool. The browser app and the CLI run end to end; the Python v2 port
 is a PRD only.
 
-Known issue: after an all-in before the river, the showdown view can show
-fewer than five board cards and the winners' stacks as 0, while the result
-line reports the right winnings. To be fixed.
+Known issues, to be fixed:
+
+- After an all-in before the river, the showdown view can show fewer than
+  five board cards and the winners' stacks as 0, while the result line
+  reports the right winnings.
+- A page reload restores the hand one action back (the state before the
+  last action), while the action log shows every action.
 
 Hand evaluation uses [pokersolver](https://github.com/goldfire/pokersolver) (MIT).
 
