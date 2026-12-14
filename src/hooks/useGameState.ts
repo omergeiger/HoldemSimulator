@@ -100,7 +100,7 @@ function buildGameConfig(cfg: SetupConfig): GameConfig {
 
 function dealRandomHand(cfg: SetupConfig): GameState {
   const gameConfig = buildGameConfig(cfg);
-  let state = initializeGame(gameConfig);
+  const state = initializeGame(gameConfig);
 
   // Apply hole card overrides if set
   const overrides = cfg.holeCardOverrides.slice(0, cfg.playerCount);
@@ -220,7 +220,6 @@ export function useGameState(): GameStateManager {
         recordStreetBoundary(reconstructed.handId, street as Street, idx);
       }
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---------------------------------------------------------------------------

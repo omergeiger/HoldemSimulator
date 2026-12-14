@@ -241,7 +241,7 @@ export function loadSession(): SessionData | null {
 export function clearSession(): void {
   try {
     sessionStorage.removeItem(SESSION_KEY);
-  } catch (_) {
+  } catch {
     // ignore
   }
 }
@@ -271,7 +271,7 @@ export function reconstructGameState(
     dealerSeatIndex: data.config.dealerSeatIndex,
     heroSeatIndex: data.config.heroSeatIndex,
   };
-  let state = initializeGame(gameConfig);
+  const state = initializeGame(gameConfig);
 
   // Apply the card state snapshot
   for (let i = 0; i < state.players.length; i++) {

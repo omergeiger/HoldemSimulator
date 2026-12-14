@@ -386,7 +386,7 @@ describe('Phase 3 - PC-4: Non-blocking verification', () => {
 describe('Phase 3 - PC-5: Fold equity snapshot', () => {
   it('fold action log entry carries equity snapshot and it is immutable after subsequent actions', () => {
     // Build a 3-player game
-    let state = initializeGame({
+    const state = initializeGame({
       playerCount: 3,
       stacks: [1000, 1000, 1000],
       smallBlind: 5,
