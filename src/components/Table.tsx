@@ -28,8 +28,10 @@ function getSeatPositions(count: number): Array<{ x: number; y: number }> {
   const startAngle = Math.PI / 2; // bottom = 90 degrees
   for (let i = 0; i < count; i++) {
     const angle = startAngle - (2 * Math.PI * i) / count;
-    const x = 50 + 42 * Math.cos(angle);
-    const y = 50 - 32 * Math.sin(angle);
+    // Mirror x so seats run clockwise on screen; the vertical spread leaves
+    // room for the seat boxes so neighbours and the board don't overlap.
+    const x = 50 - 44 * Math.cos(angle);
+    const y = 50 + 38 * Math.sin(angle);
     positions.push({ x, y });
   }
 
@@ -59,7 +61,7 @@ export function Table({ gameState, allAssignedCards, onCommunityCardChange, play
         style={{
           position: 'relative',
           width: '100%',
-          paddingTop: '60%',
+          paddingTop: '80%',
         }}
       >
         <div
@@ -77,7 +79,7 @@ export function Table({ gameState, allAssignedCards, onCommunityCardChange, play
         <div
           style={{
             position: 'absolute',
-            top: '42%',
+            top: '50%',
             left: '50%',
             transform: 'translate(-50%, -50%)',
             display: 'flex',
