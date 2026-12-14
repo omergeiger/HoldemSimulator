@@ -8,10 +8,10 @@ const SUIT_SYMBOLS: Record<Suit, string> = {
 };
 
 const SUIT_COLORS: Record<Suit, string> = {
-  spades: '#eee',
+  spades: '#1a1a1a',
   hearts: '#e74c3c',
   diamonds: '#e74c3c',
-  clubs: '#eee',
+  clubs: '#1a1a1a',
 };
 
 interface CardDisplayProps {
