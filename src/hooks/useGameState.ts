@@ -207,6 +207,8 @@ export function useGameState(): GameStateManager {
         originalCardState: session.originalCardState,
         branchCardState: session.branchCardState,
         originalActionLog: session.originalActionLog ?? [],
+        originalEndSnapshot: session.originalEndSnapshot ?? null,
+        originalSnapshots: session.originalSnapshots ?? [],
       });
     } else {
       setBranchState({
@@ -245,6 +247,8 @@ export function useGameState(): GameStateManager {
       branchPointIndex: bs.branchPointIndex,
       branchCardState: bs.branchCardState,
       originalActionLog: bs.originalActionLog.length > 0 ? bs.originalActionLog : null,
+      originalEndSnapshot: bs.originalEndSnapshot ?? null,
+      originalSnapshots: bs.originalSnapshots ?? [],
       isBranched: bs.branched,
       mode: modeRef.current,
       winners: winnersRef.current,
@@ -607,6 +611,10 @@ export function useGameState(): GameStateManager {
         );
 
         setBranchState(newBranchState);
+        // Bring back the original line's snapshots, so any of its entries can be branched again
+        if (currentBranchState.originalSnapshots && currentBranchState.originalSnapshots.length > 0) {
+          setActionSnapshots(currentBranchState.originalSnapshots);
+        }
         setWinners([]);
         setMode('playing');
 

@@ -67,7 +67,7 @@ node dist-cli/cli.js interactive
 Checks:
 
 ```bash
-npm test -- --run    # vitest, 353 tests
+npm test -- --run    # vitest, 355 tests
 npm run lint
 npm run build        # type-check and production build to dist/
 ```

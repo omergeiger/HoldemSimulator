@@ -426,6 +426,43 @@ describe('branchController', () => {
       expect(newBranchState.originalCardState!.communityCards).toHaveLength(4);
     });
 
+    it('return to original resumes at the end of the original line', () => {
+      const { state, snapshots, firstIndexByStreet } = playToTurn();
+      const branchAt = firstIndexByStreet.flop;
+      const { restoredState, newBranchState } = createBranch(
+        state, snapshots, createInitialBranchState(), branchAt
+      );
+      // The UI keeps only the snapshots up to the branch point, then plays on
+      const branchSnaps = snapshots.filter(sn => sn.actionLogIndex <= branchAt);
+      const legal = getLegalActions(restoredState);
+      const branched = applyAction(
+        restoredState,
+        restoredState.players[restoredState.actingPlayerIndex!].seatIndex,
+        legal.find(a => a.type === 'check') ?? legal[0]
+      );
+
+      const { restoredState: back } = returnToOriginal(branched, branchSnaps, newBranchState);
+
+      expect(back.street).toBe('turn');
+      expect(back.communityCards.map(c => c.card)).toEqual(state.communityCards.map(c => c.card));
+      expect(back.actionLog).toHaveLength(state.actionLog.length);
+      expect(back.actingPlayerIndex).toBe(state.actingPlayerIndex);
+      for (const p of state.players) {
+        expect(back.players.find(q => q.seatIndex === p.seatIndex)!.stack).toBe(p.stack);
+      }
+    });
+
+    it('a branch inside a branch keeps the first original line', () => {
+      const { state, snapshots, firstIndexByStreet } = playToTurn();
+      const first = createBranch(state, snapshots, createInitialBranchState(), firstIndexByStreet.flop);
+      const second = createBranch(
+        first.restoredState, snapshots, first.newBranchState, firstIndexByStreet.preflop
+      );
+      expect(second.newBranchState.originalActionLog).toHaveLength(state.actionLog.length);
+      const { restoredState: back } = returnToOriginal(second.restoredState, snapshots, second.newBranchState);
+      expect(back.street).toBe('turn');
+    });
+
     it('trimBoardToStreet keeps 0/3/4/5 cards', () => {
       const { state } = playToTurn();
       expect(trimBoardToStreet(structuredClone(state), 'preflop').communityCards).toHaveLength(0);

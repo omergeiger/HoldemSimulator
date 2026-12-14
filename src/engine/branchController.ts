@@ -203,8 +203,19 @@ export function createBranch(
   // Freeze original card state (only if not already branched)
   const originalCardState = currentBranchState.originalCardState ?? captureCardState(currentState);
 
-  // Preserve original action log (all entries up to and including the last action)
-  const originalActionLog = [...currentState.actionLog];
+  // Preserve the original line: its action log, its end state and its snapshots.
+  // When branching again from inside a branch, the original line stays the one
+  // from before the first branch (as the frozen card state already does).
+  const alreadyBranched = currentBranchState.branched && currentBranchState.originalEndSnapshot;
+  const originalActionLog = alreadyBranched
+    ? [...currentBranchState.originalActionLog]
+    : [...currentState.actionLog];
+  const originalEndSnapshot = alreadyBranched
+    ? currentBranchState.originalEndSnapshot!
+    : captureActionSnapshot(currentState);
+  const originalSnapshots = alreadyBranched
+    ? [...(currentBranchState.originalSnapshots ?? [])]
+    : [...snapshots];
 
   // Restore game state to pre-action snapshot
   let restoredState = restoreFromSnapshot(currentState, snapshot);
@@ -220,6 +231,8 @@ export function createBranch(
     originalCardState,
     branchCardState: captureCardState(restoredState), // starts as copy of original
     originalActionLog,
+    originalEndSnapshot,
+    originalSnapshots,
   };
 
   return { restoredState, newBranchState };
@@ -287,7 +300,8 @@ export function returnToOriginal(
   //
   // For return-to-original, we restore the state to the end of the original line.
   // The snapshot for the last original action is the one at originalActionLog.length.
-  const endSnapshot = snapshots.find(s => s.actionLogIndex === originalActionLog.length);
+  const endSnapshot = branchState.originalEndSnapshot
+    ?? snapshots.find(s => s.actionLogIndex === originalActionLog.length);
   if (endSnapshot) {
     // We have a snapshot for the state AFTER all original actions - restore to that
     restoredState = restoreFromSnapshot(restoredState, endSnapshot);

@@ -150,4 +150,12 @@ export interface BranchState {
    * Also includes original actions from branchPointIndex onward as inert entries.
    */
   originalActionLog: ActionLogEntry[];
+  /**
+   * State at the end of the original line (taken when the first branch is created),
+   * so "return to original" resumes where the original line stopped.
+   * Absent before any branch and in sessions saved by older versions.
+   */
+  originalEndSnapshot?: ActionSnapshot | null;
+  /** The original line's per-action snapshots, restored on return to original. */
+  originalSnapshots?: ActionSnapshot[];
 }

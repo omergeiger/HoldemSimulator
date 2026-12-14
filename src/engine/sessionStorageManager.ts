@@ -50,6 +50,8 @@ interface SerializedSession {
   branchPointIndex: number | null;
   branchCardState: object | null;
   originalActionLog: SerializedActionLogEntry[] | null;
+  originalEndSnapshot?: object | null;
+  originalSnapshots?: object[];
   isBranched: boolean;
   mode: string; // 'setup' | 'playing' | 'showdown'
   winners: Array<{ seatIndex: number; potWon: number }>;
@@ -127,6 +129,9 @@ export interface SessionData {
   branchPointIndex: number | null;
   branchCardState: CardStateSnapshot | null;
   originalActionLog: ActionLogEntry[] | null;
+  /** Optional: end state and snapshots of the original line while branched. */
+  originalEndSnapshot?: ActionSnapshot | null;
+  originalSnapshots?: ActionSnapshot[];
   isBranched: boolean;
   mode: string;
   winners: Array<{ seatIndex: number; potWon: number }>;
@@ -161,6 +166,8 @@ export function saveSession(data: SessionData): void {
       originalActionLog: data.originalActionLog
         ? data.originalActionLog.map(serializeActionLogEntry)
         : null,
+      originalEndSnapshot: data.originalEndSnapshot ?? null,
+      originalSnapshots: data.originalSnapshots ?? [],
       isBranched: data.isBranched,
       mode: data.mode,
       winners: [...data.winners],
@@ -225,6 +232,10 @@ export function loadSession(): SessionData | null {
       branchPointIndex: parsed.branchPointIndex ?? null,
       branchCardState,
       originalActionLog,
+      originalEndSnapshot: parsed.originalEndSnapshot
+        ? deserializeActionSnapshot(parsed.originalEndSnapshot)
+        : null,
+      originalSnapshots: (parsed.originalSnapshots ?? []).map(deserializeActionSnapshot),
       isBranched: parsed.isBranched ?? false,
       mode: parsed.mode ?? 'setup',
       winners: [...(parsed.winners ?? [])],
