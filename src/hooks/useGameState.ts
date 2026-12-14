@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import type { GameState, Card, Street, EquitySnapshot, ActionSnapshot, BranchState, CardStateSnapshot } from '../engine/types.js';
 import type { GameConfig } from '../engine/gameEngine.js';
 import type { LegalAction } from '../engine/actionValidator.js';
@@ -151,16 +151,20 @@ export function useGameState(): GameStateManager {
   const [actionSnapshots, setActionSnapshots] = useState<ActionSnapshot[]>([]);
 
   // Refs for stable access in session save effect
+  // Updated after each commit, not during render (react-hooks/refs).
+  // Layout effects run before the passive save effect below, so it reads fresh values.
   const configRef = useRef(config);
-  configRef.current = config;
   const modeRef = useRef(mode);
-  modeRef.current = mode;
   const winnersRef = useRef(winners);
-  winnersRef.current = winners;
   const branchStateRef = useRef(branchState);
-  branchStateRef.current = branchState;
   const actionSnapshotsRef = useRef(actionSnapshots);
-  actionSnapshotsRef.current = actionSnapshots;
+  useLayoutEffect(() => {
+    configRef.current = config;
+    modeRef.current = mode;
+    winnersRef.current = winners;
+    branchStateRef.current = branchState;
+    actionSnapshotsRef.current = actionSnapshots;
+  });
 
   // Street boundaries for session storage
   const streetBoundariesRef = useRef<Record<Street, number>>({} as Record<Street, number>);
@@ -173,6 +177,9 @@ export function useGameState(): GameStateManager {
     if (!session || session.mode === 'setup') return;
 
     // Restore config
+    // One-time restore from sessionStorage on mount; an external source, so the
+    // extra render is intended.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setConfigState(session.config);
 
     // Restore action snapshots

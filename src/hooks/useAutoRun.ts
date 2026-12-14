@@ -12,7 +12,7 @@
  *   - Interruptible: checks pause state before each action
  */
 
-import { useRef, useCallback, useState } from 'react';
+import { useRef, useCallback, useState, useLayoutEffect } from 'react';
 import type { GameState } from '../engine/types.js';
 import type { LegalAction } from '../engine/actionValidator.js';
 import type { PlayerStyle } from './useGameState.js';
@@ -53,8 +53,11 @@ export function useAutoRun(options: AutoRunOptions): AutoRunState {
   const runningRef = useRef(false);
   const optionsRef = useRef(options);
 
-  // Keep options ref up-to-date without re-creating start/pause
-  optionsRef.current = options;
+  // Keep options ref up-to-date without re-creating start/pause.
+  // Updated after each commit, not during render (react-hooks/refs).
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
 
   const pause = useCallback(() => {
     pausedRef.current = true;

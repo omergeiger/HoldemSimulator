@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useGameState } from './hooks/useGameState.js';
 import { useEquity, getEquityTrigger } from './hooks/useEquity.js';
 import { useAutoRun } from './hooks/useAutoRun.js';
@@ -61,17 +61,17 @@ export default function App() {
   }, [gameState, recalculate]);
 
   // Keep latest refs for auto-run (avoids stale closures)
+  // Updated after each commit, not during render (react-hooks/refs).
   const gameStateRef = useRef<GameState | null>(null);
-  gameStateRef.current = gameState;
-
   const latestResultRef = useRef<Record<number, number> | null>(null);
-  latestResultRef.current = latestResult;
-
   const isCalculatingRef = useRef(false);
-  isCalculatingRef.current = isCalculating;
-
   const configRef = useRef(config);
-  configRef.current = config;
+  useLayoutEffect(() => {
+    gameStateRef.current = gameState;
+    latestResultRef.current = latestResult;
+    isCalculatingRef.current = isCalculating;
+    configRef.current = config;
+  });
 
   // Wrap applyPlayerAction to inject equity snapshot on fold
   const handlePlayerAction = useCallback((action: LegalAction) => {
