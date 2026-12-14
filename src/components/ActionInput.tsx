@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import type { GameState } from '../engine/types.js';
 import type { LegalAction } from '../engine/actionValidator.js';
 import type { PlayerStyle } from '../hooks/useGameState.js';
@@ -70,12 +70,14 @@ export function ActionInput({
     setBetAmount(String(clamped));
   }
 
-  const handleBetOrRaise = useCallback(() => {
+  // Plain function, not useCallback: this runs after the early return above,
+  // so a hook here would be called conditionally (rules of hooks).
+  function handleBetOrRaise() {
     if (!betIsValid) return;
     if (activeSizeAction) {
       onAction({ type: activeSizeAction.type, minAmount: parsedBet, maxAmount: parsedBet });
     }
-  }, [betIsValid, activeSizeAction, parsedBet, onAction]);
+  }
 
   function simulateCurrentStyle() {
     if (legalActions.length === 0 || !actingPlayer) return;
