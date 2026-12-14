@@ -269,18 +269,15 @@ export function useGameState(): GameStateManager {
     clearStreetBoundaries(state.handId);
     streetSnapshots.clear();
     streetBoundariesRef.current = {} as Record<Street, number>;
-    // Capture initial card state as the "original" card state
-    const initialCardState = captureCardState(state);
     // Capture the initial snapshot (before any action)
     const initialSnapshot = captureActionSnapshot(state);
     setActionSnapshots([initialSnapshot]);
     setGameState(state);
     setWinners([]);
     setMode('playing');
-    setBranchState({
-      ...createInitialBranchState(),
-      originalCardState: initialCardState,
-    });
+    // The original line's cards are frozen when a branch is created, not at
+    // deal time: freezing here would miss the board cards dealt later.
+    setBranchState(createInitialBranchState());
   }, [config, streetSnapshots]);
 
   const resetHand = useCallback(() => {

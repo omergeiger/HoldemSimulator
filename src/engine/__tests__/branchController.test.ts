@@ -20,6 +20,7 @@ import {
   createInitialBranchState,
   createBranch,
   returnToOriginal,
+  trimBoardToStreet,
 } from '../branchController.js';
 import type { GameState, ActionSnapshot } from '../types.js';
 
@@ -370,6 +371,66 @@ describe('branchController', () => {
       expect(clearedBranchState.originalCardState).toBeNull();
       expect(clearedBranchState.branchCardState).toBeNull();
       expect(clearedBranchState.originalActionLog).toHaveLength(0);
+    });
+  });
+
+  describe('createBranch board cards', () => {
+    // Play check/call through preflop and flop into the turn, recording a
+    // pre-action snapshot before every action, as the UI does.
+    function playToTurn() {
+      let s = makeState();
+      const snapshots: ActionSnapshot[] = [];
+      const firstIndexByStreet: Record<string, number> = {};
+      for (let guard = 0; guard < 50 && s.street !== 'turn'; guard++) {
+        if (s.actingPlayerIndex === null) {
+          s = advanceStreet(s);
+          continue;
+        }
+        const legal = getLegalActions(s);
+        const passive = legal.find(a => a.type === 'check') ?? legal.find(a => a.type === 'call')!;
+        const snap = captureActionSnapshot(s);
+        snapshots.push(snap);
+        firstIndexByStreet[s.street] ??= snap.actionLogIndex;
+        s = applyAction(s, s.players[s.actingPlayerIndex].seatIndex, passive);
+      }
+      return { state: s, snapshots, firstIndexByStreet };
+    }
+
+    it('keeps the flop when branching at a flop action', () => {
+      const { state, snapshots, firstIndexByStreet } = playToTurn();
+      expect(state.street).toBe('turn');
+      expect(state.communityCards).toHaveLength(4);
+
+      const { restoredState } = createBranch(
+        state, snapshots, createInitialBranchState(), firstIndexByStreet.flop
+      );
+
+      expect(restoredState.street).toBe('flop');
+      expect(restoredState.communityCards.map(c => c.card))
+        .toEqual(state.communityCards.slice(0, 3).map(c => c.card));
+    });
+
+    it('shows no board when branching at a preflop action', () => {
+      const { state, snapshots, firstIndexByStreet } = playToTurn();
+      const { restoredState } = createBranch(
+        state, snapshots, createInitialBranchState(), firstIndexByStreet.preflop
+      );
+      expect(restoredState.communityCards).toHaveLength(0);
+    });
+
+    it('freezes the full current board as the original line', () => {
+      const { state, snapshots, firstIndexByStreet } = playToTurn();
+      const { newBranchState } = createBranch(
+        state, snapshots, createInitialBranchState(), firstIndexByStreet.flop
+      );
+      expect(newBranchState.originalCardState!.communityCards).toHaveLength(4);
+    });
+
+    it('trimBoardToStreet keeps 0/3/4/5 cards', () => {
+      const { state } = playToTurn();
+      expect(trimBoardToStreet(structuredClone(state), 'preflop').communityCards).toHaveLength(0);
+      expect(trimBoardToStreet(structuredClone(state), 'flop').communityCards).toHaveLength(3);
+      expect(trimBoardToStreet(structuredClone(state), 'turn').communityCards).toHaveLength(4);
     });
   });
 });

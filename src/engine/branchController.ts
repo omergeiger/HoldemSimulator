@@ -56,6 +56,23 @@ export function applyCardStateSnapshot(state: GameState, snapshot: CardStateSnap
   return state;
 }
 
+const BOARD_SIZE_BY_STREET: Record<GameState['street'], number> = {
+  preflop: 0,
+  flop: 3,
+  turn: 4,
+  river: 5,
+  showdown: 5,
+};
+
+/**
+ * Keep only the community cards already dealt on the given street
+ * (mutates the state). Returns the mutated state.
+ */
+export function trimBoardToStreet(state: GameState, street: GameState['street']): GameState {
+  state.communityCards = state.communityCards.slice(0, BOARD_SIZE_BY_STREET[street]);
+  return state;
+}
+
 // ---------------------------------------------------------------------------
 // Action snapshot store
 // ---------------------------------------------------------------------------
@@ -192,8 +209,10 @@ export function createBranch(
   // Restore game state to pre-action snapshot
   let restoredState = restoreFromSnapshot(currentState, snapshot);
 
-  // Apply the original line's card state (so branch starts from the same deck)
+  // Apply the original line's card state (so branch starts from the same deck),
+  // with only the board cards dealt by the branch point's street
   restoredState = applyCardStateSnapshot(restoredState, originalCardState);
+  restoredState = trimBoardToStreet(restoredState, snapshot.street);
 
   const newBranchState: BranchState = {
     branched: true,
