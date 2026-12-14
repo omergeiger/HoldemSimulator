@@ -95,6 +95,10 @@ and pairs with
 Working tool. The browser app and the CLI run end to end; the Python v2 port
 is a PRD only.
 
+Known issue: after an all-in before the river, the showdown view can show
+fewer than five board cards and the winners' stacks as 0, while the result
+line reports the right winnings. To be fixed.
+
 Hand evaluation uses [pokersolver](https://github.com/goldfire/pokersolver) (MIT).
 
 ## License

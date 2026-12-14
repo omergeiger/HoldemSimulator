@@ -163,7 +163,8 @@ describe('Simulation styles - distribution tests (n=500)', () => {
     const aggressiveCount =
       (counts['bet'] ?? 0) + (counts['raise'] ?? 0) + (counts['allIn'] ?? 0);
 
-    expect(aggressiveCount / n).toBeGreaterThan(0.70);
+    // Expected rate is about 75%; with n = 500 a 0.70 bound failed about 1 run in 200.
+    expect(aggressiveCount / n).toBeGreaterThan(0.65);
   });
 
   it('Nit: folds > 90% when equity below threshold', () => {

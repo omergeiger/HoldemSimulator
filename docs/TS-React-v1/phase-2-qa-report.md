@@ -11,7 +11,7 @@
 
 - Dev server: `npm run dev` at `http://localhost:5173`
 - Browser automation: Playwright (chromium, headless, 1400x900 viewport)
-- Test script: `qa_test.mjs`
+- Test script: `qa_test.mjs` (removed before release; see git history)
 - Phase 2 fixes applied: `handEvaluator.ts` pokersolver ESM import, `vite.config.ts` optimizeDeps
 
 ---
