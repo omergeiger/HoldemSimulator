@@ -103,13 +103,27 @@ function nonFoldedIndices(players: Player[]): number[] {
   return players.map((p, i) => ({ p, i })).filter(({ p }) => !p.folded).map(({ i }) => i);
 }
 
-/** Advance from `fromIndex` (player array index) to the next player who can act. */
-function nextActingIdx(players: Player[], fromIndex: number): number | null {
+/** Does this player still have to act in the current round? */
+function needsToAct(p: Player, bettingRound: GameState['bettingRound']): boolean {
+  if (p.folded || p.allin) return false;
+  const owes = (bettingRound.betsBySeaf[p.seatIndex] ?? 0) < bettingRound.currentBet;
+  return owes || bettingRound.playersWithRaisingRight.has(p.seatIndex);
+}
+
+/**
+ * Advance from `fromIndex` (player array index) to the next player who still
+ * has to act: one who owes chips to the current bet or still has the right
+ * to raise.
+ */
+function nextActingIdx(
+  players: Player[],
+  fromIndex: number,
+  bettingRound: GameState['bettingRound']
+): number | null {
   const n = players.length;
   for (let i = 1; i < n; i++) {
     const idx = (fromIndex + i) % n;
-    const p = players[idx];
-    if (!p.folded && !p.allin) return idx;
+    if (needsToAct(players[idx], bettingRound)) return idx;
   }
   return null;
 }
@@ -122,12 +136,15 @@ function isBettingRoundComplete(state: GameState): boolean {
   // Nobody left who can act
   if (active.length === 0) return true;
 
-  // One player left who can act: done once they have matched the current bet
-  // (they may still owe a call or fold against an all-in)
-  if (active.length === 1) {
-    const p = players[active[0]];
-    return (bettingRound.betsBySeaf[p.seatIndex] ?? 0) >= bettingRound.currentBet;
-  }
+  // Not done while anyone who can act still owes chips to the current bet,
+  // e.g. callers facing a short all-in that did not reopen the raising
+  const allMatched = active.every(i =>
+    (bettingRound.betsBySeaf[players[i].seatIndex] ?? 0) >= bettingRound.currentBet
+  );
+  if (!allMatched) return false;
+
+  // One player left who can act and has matched: nobody to bet against
+  if (active.length === 1) return true;
 
   // Done when no active player has a raising right remaining
   const anyRight = active.some(i =>
@@ -397,7 +414,7 @@ export function applyAction(state: GameState, seatIndex: number, action: LegalAc
   if (isBettingRoundComplete(next)) {
     next.actingPlayerIndex = null;
   } else {
-    next.actingPlayerIndex = nextActingIdx(next.players, playerIdx);
+    next.actingPlayerIndex = nextActingIdx(next.players, playerIdx, next.bettingRound);
   }
 
   return next;
