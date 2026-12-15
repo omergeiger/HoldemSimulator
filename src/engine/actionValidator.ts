@@ -75,12 +75,10 @@ export function getLegalActions(state: GameState): LegalAction[] {
           actions.push({ type: 'allIn', minAmount: player.stack, maxAmount: player.stack });
         }
       } else {
-        // No raising right - can still go all-in (sub-minimum all-in) but NOT raise
-        if (player.stack > callAmount) {
-          // They can go all-in for more than the call, but it won't be a full raise
-          // This is legal (player can always go all-in)
-          actions.push({ type: 'allIn', minAmount: player.stack, maxAmount: player.stack });
-        }
+        // No raising right (e.g. facing a short all-in after having acted):
+        // the player may only call or fold. Going all-in for more than the
+        // call would be a raise, which a short all-in does not reopen.
+        // (An all-in for the call amount or less is handled above.)
       }
     }
   }

@@ -277,8 +277,10 @@ describe('getLegalActions - facing raise with insufficient stack to re-raise', (
     const actions = getLegalActions(state);
     const types = actions.map(a => a.type);
     expect(types).not.toContain('raise');
-    // Can still go all-in (always legal)
-    expect(types).toContain('allIn');
+    // Only call or fold (TDA rule, PRD FR-1.5): an all-in for more than the
+    // call would be a re-raise, which the sub-minimum all-in did not reopen
+    expect(types).not.toContain('allIn');
+    expect(types.sort()).toEqual(['call', 'fold']);
   });
 });
 

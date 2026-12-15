@@ -40,10 +40,10 @@ describe('short all-in: callers still owe the difference', () => {
     s = act(s, 'call');
     s = act(s, 'call');
     s = act(s, 'allIn');
-    const types = getLegalActions(s).map(a => a.type);
-    expect(types).toContain('call');
-    expect(types).toContain('fold');
-    expect(types).not.toContain('raise');
+    // Exactly fold and call: no raise, and no all-in for more than the call
+    // (an all-in for 90 would be a re-raise the short all-in did not reopen)
+    const types = getLegalActions(s).map(a => a.type).sort();
+    expect(types).toEqual(['call', 'fold']);
     const call = getLegalActions(s).find(a => a.type === 'call')!;
     expect(call.minAmount).toBe(5);
   });
