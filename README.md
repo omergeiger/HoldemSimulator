@@ -67,7 +67,7 @@ node dist-cli/cli.js interactive
 Checks:
 
 ```bash
-npm test -- --run    # vitest, 355 tests
+npm test -- --run    # vitest, 364 tests
 npm run lint
 npm run build        # type-check and production build to dist/
 ```
@@ -106,9 +106,6 @@ is a PRD only.
 
 Known issues, to be fixed:
 
-- After an all-in before the river, the showdown view can show fewer than
-  five board cards and the winners' stacks as 0, while the result line
-  reports the right winnings.
 - A page reload restores the hand one action back (the state before the
   last action), while the action log shows every action.
 

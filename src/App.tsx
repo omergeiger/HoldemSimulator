@@ -9,6 +9,7 @@ import { ActionInput } from './components/ActionInput.js';
 import { SetupPanel } from './components/SetupPanel.js';
 import { PlaybackControls, SPEED_DEFAULT } from './components/PlaybackControls.js';
 import { ShowdownDisplay } from './components/ShowdownDisplay.js';
+import { awardPots } from './engine/gameEngine.js';
 import type { Card, GameState } from './engine/types.js';
 import type { LegalAction } from './engine/actionValidator.js';
 import {
@@ -36,6 +37,12 @@ export default function App() {
     branchAt,
     returnToOriginalLine,
   } = useGameState();
+
+  // At showdown the table shows the pot paid out to the winners' stacks
+  const tableState = useMemo(
+    () => (gameState && mode === 'showdown' ? awardPots(gameState, winners) : gameState),
+    [gameState, mode, winners]
+  );
 
   const [showSetup, setShowSetup] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState(SPEED_DEFAULT);
@@ -318,7 +325,7 @@ export default function App() {
             <>
               <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Table
-                  gameState={gameState}
+                  gameState={tableState!}
                   allAssignedCards={allAssignedCards}
                   onCommunityCardChange={handleCommunityCardChange}
                   playerStyles={config.playerStyles}

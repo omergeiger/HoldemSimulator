@@ -119,8 +119,15 @@ function isBettingRoundComplete(state: GameState): boolean {
   const { players, bettingRound } = state;
   const active = activePlayers(players);
 
-  // 0 or 1 active - trivially done
-  if (active.length <= 1) return true;
+  // Nobody left who can act
+  if (active.length === 0) return true;
+
+  // One player left who can act: done once they have matched the current bet
+  // (they may still owe a call or fold against an all-in)
+  if (active.length === 1) {
+    const p = players[active[0]];
+    return (bettingRound.betsBySeaf[p.seatIndex] ?? 0) >= bettingRound.currentBet;
+  }
 
   // Done when no active player has a raising right remaining
   const anyRight = active.some(i =>
@@ -493,6 +500,14 @@ export function advanceStreet(state: GameState): GameState {
     betsBySeaf: {},
   };
 
+  // Fewer than two players can act: no betting on this street, the board
+  // runs out street by street until showdown
+  if (activeIdxs.length < 2) {
+    next.bettingRound.playersWithRaisingRight = new Set();
+    next.actingPlayerIndex = null;
+    return next;
+  }
+
   next.actingPlayerIndex = firstToActIdx;
   return next;
 }
@@ -508,10 +523,8 @@ export function isHandOver(state: GameState): boolean {
   const notFolded = nonFoldedIndices(state.players);
   if (notFolded.length <= 1) return true;
 
-  // All non-folded players are all-in and action is null (waiting to run out)
-  const canAct = state.players.filter(p => !p.folded && !p.allin);
-  if (canAct.length === 0 && state.actingPlayerIndex === null) return true;
-
+  // When players are all-in, the hand is not over yet: the remaining streets
+  // are dealt (advanceStreet) and the winner is decided on the full board.
   return false;
 }
 
@@ -524,4 +537,27 @@ export function getWinners(state: GameState): Array<{ seatIndex: number; potWon:
     throw new Error('getWinners: hand is not over yet');
   }
   return resolveShowdown(state);
+}
+
+// ---------------------------------------------------------------------------
+// awardPots
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns a copy of a finished hand with the winnings added to the winners'
+ * stacks and the pot emptied. For display at showdown; the engine itself
+ * keeps the chips in the pot.
+ */
+export function awardPots(
+  state: GameState,
+  winners: Array<{ seatIndex: number; potWon: number }>
+): GameState {
+  const next = cloneState(state);
+  for (const w of winners) {
+    const p = next.players.find(pl => pl.seatIndex === w.seatIndex);
+    if (p) p.stack += w.potWon;
+  }
+  next.pots = [];
+  next.bettingRound = { ...next.bettingRound, betsBySeaf: {}, currentBet: 0 };
+  return next;
 }
