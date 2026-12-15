@@ -85,3 +85,27 @@ describe('printed seats are numbered from 1', () => {
     expect(out).not.toMatch(/Seat 0\b/);
   });
 });
+
+describe('seat numbers above the player count are rejected', () => {
+  it('--hero and --dealer beyond the table, in either flag order', () => {
+    expect(parseArgs(['sim', '--players', '2', '--hero', '3'])).toMatchObject({ ok: false });
+    expect(parseArgs(['sim', '--hero', '3', '--players', '2'])).toMatchObject({ ok: false });
+    expect(parseArgs(['interactive', '--players', '2', '--dealer', '5'])).toMatchObject({ ok: false });
+  });
+
+  it('the message names the seat and the valid range', () => {
+    expect(parseArgs(['sim', '--players', '2', '--hero', '3'])).toMatchObject({
+      ok: false, message: '--hero 3: there are only 2 seats (1-2)',
+    });
+  });
+
+  it('--style and --cards beyond the table', () => {
+    expect(parseArgs(['sim', '--players', '3', '--style', '4:Nit'])).toMatchObject({ ok: false });
+    expect(parseArgs(['interactive', '--players', '3', '--cards', '4:Ah,Kd'])).toMatchObject({ ok: false });
+  });
+
+  it('the last seat is still accepted', () => {
+    expect(parseArgs(['sim', '--players', '2', '--hero', '2', '--dealer', '2'])).toMatchObject({ hero: 1, dealer: 1 });
+    expect(parseArgs(['sim', '--players', '3', '--style', '3:Nit'])).toMatchObject({ styles: { 2: 'Nit' } });
+  });
+});

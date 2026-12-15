@@ -179,6 +179,9 @@ function buildInteractiveConfig(argv: string[]): InteractiveConfig | ParseError 
     }
   }
 
+  const rangeErr = checkSeatRange(result);
+  if (rangeErr) return rangeErr;
+
   return result;
 }
 
@@ -226,6 +229,9 @@ function buildSimConfig(argv: string[]): SimConfig | ParseError {
       i++;
     }
   }
+
+  const rangeErr = checkSeatRange(result);
+  if (rangeErr) return rangeErr;
 
   return result;
 }
@@ -275,6 +281,28 @@ function buildEquityConfig(argv: string[]): EquityConfig | ParseError {
 // ---------------------------------------------------------------------------
 // Common flag handler
 // ---------------------------------------------------------------------------
+
+/**
+ * Reject seat numbers above the player count. Runs after all flags are
+ * read, since --players may come after a seat flag. Seats are stored as
+ * 0-based indexes; messages show them from 1.
+ */
+function checkSeatRange(config: {
+  players: number; dealer: number; hero: number;
+  styles?: Record<number, unknown>; cards?: Record<number, unknown>;
+}): ParseError | null {
+  const n = config.players;
+  const range = `there ${n === 1 ? 'is only 1 seat' : `are only ${n} seats`} (1-${n})`;
+  if (config.dealer >= n) return { ok: false, message: `--dealer ${config.dealer + 1}: ${range}` };
+  if (config.hero >= n) return { ok: false, message: `--hero ${config.hero + 1}: ${range}` };
+  for (const seat of Object.keys(config.styles ?? {}).map(Number)) {
+    if (seat >= n) return { ok: false, message: `--style seat ${seat + 1}: ${range}` };
+  }
+  for (const seat of Object.keys(config.cards ?? {}).map(Number)) {
+    if (seat >= n) return { ok: false, message: `--cards seat ${seat + 1}: ${range}` };
+  }
+  return null;
+}
 
 function applyCommonFlags(
   argv: string[],
