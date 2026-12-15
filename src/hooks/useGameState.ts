@@ -32,6 +32,7 @@ import {
   loadSession,
   clearSession,
   reconstructGameState,
+  branchStateFromSession,
 } from '../engine/sessionStorageManager.js';
 
 export type SetupConfig = {
@@ -199,23 +200,8 @@ export function useGameState(): GameStateManager {
     const reconstructed = reconstructGameState(session, cardState);
     setGameState(reconstructed);
 
-    // Restore branch state
-    if (session.isBranched) {
-      setBranchState({
-        branched: true,
-        branchPointIndex: session.branchPointIndex,
-        originalCardState: session.originalCardState,
-        branchCardState: session.branchCardState,
-        originalActionLog: session.originalActionLog ?? [],
-        originalEndSnapshot: session.originalEndSnapshot ?? null,
-        originalSnapshots: session.originalSnapshots ?? [],
-      });
-    } else {
-      setBranchState({
-        ...createInitialBranchState(),
-        originalCardState: session.originalCardState,
-      });
-    }
+    // Restore branch state (unbranched: no frozen original-line cards)
+    setBranchState(branchStateFromSession(session));
 
     // Restore mode and winners
     setMode(session.mode as AppMode);

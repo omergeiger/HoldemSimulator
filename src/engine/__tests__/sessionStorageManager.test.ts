@@ -376,3 +376,87 @@ describe('reload restores the latest action', () => {
     expect(restored.players.map(p => p.stack)).not.toEqual(live.players.map(p => p.stack));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Branch state restored from a session (the board must not freeze on reload)
+// ---------------------------------------------------------------------------
+
+describe('branchStateFromSession', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(store)) {
+      delete store[key];
+    }
+  });
+
+  it('an unbranched session restores no original-line card state', async () => {
+    const { branchStateFromSession } = await import('../sessionStorageManager.js');
+    const bs = branchStateFromSession(makeBaseSession());
+    expect(bs.branched).toBe(false);
+    expect(bs.originalCardState).toBeNull();
+  });
+
+  it('a branched session keeps its saved original line and branch', async () => {
+    const { branchStateFromSession } = await import('../sessionStorageManager.js');
+    const session = makeBaseSession({
+      isBranched: true,
+      branchPointIndex: 2,
+      branchCardState: makeCardStateSnapshot(),
+      originalActionLog: makeActionLog(),
+    });
+    const bs = branchStateFromSession(session);
+    expect(bs.branched).toBe(true);
+    expect(bs.branchPointIndex).toBe(2);
+    expect(bs.originalCardState).toEqual(session.originalCardState);
+    expect(bs.branchCardState).toEqual(session.branchCardState);
+  });
+
+  it('reload, play to the flop, reload again: the board has 3 cards', async () => {
+    const { initializeGame, applyAction, advanceStreet } = await import('../gameEngine.js');
+    const { getLegalActions } = await import('../actionValidator.js');
+    const { captureActionSnapshot, captureCardState } = await import('../branchController.js');
+    const { reconstructGameState, branchStateFromSession } = await import('../sessionStorageManager.js');
+
+    // Save the way the app does: the branch state's original cards, else the live table
+    const save = (state: import('../types.js').GameState, bs: import('../types.js').BranchState) =>
+      saveSession({
+        config: makeConfig(),
+        actionLog: state.actionLog,
+        actionSnapshots: [],
+        streetBoundaries: {} as Record<import('../types.js').Street, number>,
+        originalCardState: bs.originalCardState ?? captureCardState(state),
+        branchPointIndex: bs.branchPointIndex,
+        branchCardState: bs.branchCardState,
+        originalActionLog: null,
+        isBranched: bs.branched,
+        mode: 'playing',
+        winners: [],
+        currentSnapshot: captureActionSnapshot(state),
+      });
+    const reload = () => {
+      const loaded = loadSession()!;
+      const bs = branchStateFromSession(loaded);
+      return { state: reconstructGameState(loaded, loaded.originalCardState!), bs };
+    };
+
+    let state = initializeGame({
+      playerCount: 3, stacks: [1000, 1000, 1000], smallBlind: 5, bigBlind: 10,
+      dealerSeatIndex: 0, heroSeatIndex: 0,
+    });
+    let bs = (await import('../branchController.js')).createInitialBranchState();
+    save(state, bs);
+    ({ state, bs } = reload()); // reload 1, preflop
+
+    // Everyone calls, the BB checks, the flop is dealt
+    for (const type of ['call', 'call', 'check'] as const) {
+      const action = getLegalActions(state).find(a => a.type === type)!;
+      state = applyAction(state, state.players[state.actingPlayerIndex!].seatIndex, action);
+    }
+    state = advanceStreet(state);
+    expect(state.communityCards).toHaveLength(3);
+    save(state, bs);
+
+    ({ state } = reload()); // reload 2, on the flop
+    expect(state.street).toBe('flop');
+    expect(state.communityCards).toHaveLength(3);
+  });
+});

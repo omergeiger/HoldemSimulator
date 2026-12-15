@@ -21,6 +21,7 @@
 import type {
   ActionLogEntry,
   ActionSnapshot,
+  BranchState,
   CardStateSnapshot,
   EquitySnapshot,
   GameState,
@@ -340,4 +341,33 @@ export function reconstructGameState(
   }
 
   return state;
+}
+
+/**
+ * The branch state to restore from a saved session.
+ *
+ * Branched: the saved original line and branch, as they were.
+ * Not branched: no original-line card state. Saves then capture the live
+ * table and a later branch captures the cards when it is made; keeping the
+ * saved cards here would freeze the board at the moment of the reload.
+ */
+export function branchStateFromSession(data: SessionData): BranchState {
+  if (data.isBranched) {
+    return {
+      branched: true,
+      branchPointIndex: data.branchPointIndex,
+      originalCardState: data.originalCardState,
+      branchCardState: data.branchCardState,
+      originalActionLog: data.originalActionLog ?? [],
+      originalEndSnapshot: data.originalEndSnapshot ?? null,
+      originalSnapshots: data.originalSnapshots ?? [],
+    };
+  }
+  return {
+    branched: false,
+    branchPointIndex: null,
+    originalCardState: null,
+    branchCardState: null,
+    originalActionLog: [],
+  };
 }
