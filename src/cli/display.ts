@@ -254,19 +254,20 @@ export function formatShowdown(
 // Sim summary
 // ---------------------------------------------------------------------------
 
+/**
+ * One line per simulated hand. Each winner is shown with their net result
+ * for the hand (chips won minus chips put in), not the pot they collected.
+ */
 export function formatSimHandResult(
   handNumber: number,
   winners: Array<{ seatIndex: number; potWon: number }>,
   pot: number,
-  actionCount: number
+  actionCount: number,
+  netBySeat: Record<number, number>
 ): string {
-  // Aggregate chips won per seat (a seat may appear multiple times for side pots)
-  const bySeaf: Record<number, number> = {};
-  for (const w of winners) {
-    bySeaf[w.seatIndex] = (bySeaf[w.seatIndex] ?? 0) + w.potWon;
-  }
-  const seats = Object.keys(bySeaf).map(Number).sort((a, b) => a - b);
-  const winnerStr = seats.map(s => `Seat${seatNo(s)}(+${bySeaf[s]})`).join(', ');
+  const seats = [...new Set(winners.map(w => w.seatIndex))].sort((a, b) => a - b);
+  const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  const winnerStr = seats.map(s => `Seat${seatNo(s)}(${signed(netBySeat[s] ?? 0)})`).join(', ');
   return `Hand ${handNumber}: winner=${winnerStr} pot=${pot} actions=${actionCount}`;
 }
 

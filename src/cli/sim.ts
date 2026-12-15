@@ -23,6 +23,8 @@ export interface SimHandResult {
   pot: number;
   actionCount: number;
   balanced: boolean;
+  /** Net result per seat for the hand: chips won minus chips put in. */
+  netBySeat: Record<number, number>;
 }
 
 export interface SimResult {
@@ -104,17 +106,29 @@ export function runSimCommand(config: SimConfig): SimResult | SimError {
     const betsTotal = Object.values(endState.bettingRound.betsBySeaf).reduce((s: number, v: number) => s + v, 0);
     const balanced = Math.abs(stacksTotal + potTotal + betsTotal - totalInitialChips) <= 1; // allow 1 chip rounding
 
+    // Net per seat: stack after the hand (winnings are not added to stacks
+    // by the engine) plus chips won, minus the starting stack
+    const wonBySeat: Record<number, number> = {};
+    for (const w of winners) {
+      wonBySeat[w.seatIndex] = (wonBySeat[w.seatIndex] ?? 0) + w.potWon;
+    }
+    const netBySeat: Record<number, number> = {};
+    for (const p of endState.players) {
+      netBySeat[p.seatIndex] = p.stack + (wonBySeat[p.seatIndex] ?? 0) - initialStacks[p.seatIndex];
+    }
+
     const handResult: SimHandResult = {
       handNumber: handNum,
       winners,
       pot,
       actionCount,
       balanced,
+      netBySeat,
     };
 
     results.push(handResult);
 
-    const line = formatSimHandResult(handNum, winners, pot, actionCount);
+    const line = formatSimHandResult(handNum, winners, pot, actionCount, netBySeat);
     lines.push(line);
     process.stdout.write(line + '\n');
   }

@@ -76,7 +76,7 @@ describe('printed seats are numbered from 1', () => {
   });
 
   it('sim result line names seat index 0 as Seat1', () => {
-    expect(formatSimHandResult(1, [{ seatIndex: 0, potWon: 30 }], 30, 4)).toContain('Seat1(');
+    expect(formatSimHandResult(1, [{ seatIndex: 0, potWon: 30 }], 30, 4, { 0: 20, 1: -20 })).toContain('Seat1(');
   });
 
   it('showdown results and stacks use seat numbers from 1', () => {

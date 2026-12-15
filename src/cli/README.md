@@ -194,8 +194,12 @@ node dist-cli/cli.js sim [options]
 
 Each hand prints one line:
 ```
-Hand N: winner=Seat<X>(+<pot>) pot=<total> actions=<count>
+Hand N: winner=Seat<X>(<net>) pot=<total> actions=<count>
 ```
+
+`<net>` is the winner's result for the hand: chips won minus chips they
+put in (for example `+1005` from a 2010 pot). With side pots, each winner
+is listed once, and a winner of a small side pot can still be down overall.
 
 After all hands, a summary prints:
 ```
@@ -215,20 +219,20 @@ node dist-cli/cli.js sim --hands 10
 ```
 
 ```
-Hand 1: winner=Seat4(+2010) pot=2010 actions=6
-Hand 2: winner=Seat5(+4005) pot=4005 actions=6
-Hand 3: winner=Seat5(+2015) pot=2015 actions=7
-Hand 4: winner=Seat5(+3015) pot=3015 actions=8
-Hand 5: winner=Seat3(+2020) pot=2020 actions=9
-Hand 6: winner=Seat3(+3536) pot=3536 actions=7
-Hand 7: winner=Seat6(+4005) pot=4005 actions=8
-Hand 8: winner=Seat2(+3010) pot=3010 actions=8
-Hand 9: winner=Seat3(+3005) pot=3005 actions=7
-Hand 10: winner=Seat5(+3005) pot=3005 actions=7
+Hand 1: winner=Seat1(+1966) pot=2966 actions=7
+Hand 2: winner=Seat3(+500), Seat6(+500) pot=3000 actions=6
+Hand 3: winner=Seat2(+3605) pot=4605 actions=7
+Hand 4: winner=Seat6(+2010) pot=3010 actions=7
+Hand 5: winner=Seat3(+1005) pot=2005 actions=6
+Hand 6: winner=Seat1(+2005) pot=3005 actions=7
+Hand 7: winner=Seat1(+1005), Seat5(+1005) pot=4010 actions=6
+Hand 8: winner=Seat1(+1246) pot=2246 actions=9
+Hand 9: winner=Seat2(+2254) pot=3254 actions=9
+Hand 10: winner=Seat1(+2214) pot=3214 actions=8
 === Simulation Summary ===
 Total hands: 10
-Average pot: 2962.6
-Average actions per hand: 7.3
+Average pot: 3131.5
+Average actions per hand: 7.2
 ```
 
 3-player short stack, mixed styles:
@@ -237,15 +241,15 @@ node dist-cli/cli.js sim --players 3 --stacks 100 --sb 5 --bb 10 --hands 5 --sty
 ```
 
 ```
-Hand 1: winner=Seat1(+30), Seat2(+90) pot=120 actions=6
-Hand 2: winner=Seat2(+120) pot=120 actions=6
-Hand 3: winner=Seat1(+30), Seat2(+90) pot=120 actions=6
-Hand 4: winner=Seat1(+30), Seat2(+90) pot=120 actions=6
-Hand 5: winner=Seat1(+30), Seat2(+90) pot=120 actions=6
+Hand 1: winner=Seat2(+20) pot=120 actions=4
+Hand 2: winner=Seat2(+20) pot=120 actions=4
+Hand 3: winner=Seat2(+20) pot=120 actions=4
+Hand 4: winner=Seat2(+20) pot=120 actions=4
+Hand 5: winner=Seat2(+20) pot=120 actions=6
 === Simulation Summary ===
 Total hands: 5
 Average pot: 120.0
-Average actions per hand: 6.0
+Average actions per hand: 4.4
 ```
 
 Nit vs Aggressive heads-up, 20 hands:
@@ -254,30 +258,30 @@ node dist-cli/cli.js sim --players 2 --stacks 500 --sb 5 --bb 10 --hands 20 --st
 ```
 
 ```
-Hand 1: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 2: winner=Seat2(+510) pot=510 actions=5
-Hand 3: winner=Seat2(+510) pot=510 actions=5
-Hand 4: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 5: winner=Seat2(+510) pot=510 actions=5
-Hand 6: winner=Seat2(+510) pot=510 actions=5
-Hand 7: winner=Seat2(+510) pot=510 actions=5
-Hand 8: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 9: winner=Seat2(+510) pot=510 actions=5
-Hand 10: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 11: winner=Seat2(+510) pot=510 actions=5
-Hand 12: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 13: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 14: winner=Seat2(+510) pot=510 actions=5
-Hand 15: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 16: winner=Seat2(+510) pot=510 actions=5
-Hand 17: winner=Seat2(+510) pot=510 actions=5
-Hand 18: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 19: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
-Hand 20: winner=Seat1(+20), Seat2(+490) pot=510 actions=5
+Hand 1: winner=Seat2(+10) pot=510 actions=3
+Hand 2: winner=Seat2(+10) pot=510 actions=3
+Hand 3: winner=Seat2(+10) pot=510 actions=3
+Hand 4: winner=Seat2(+10) pot=510 actions=4
+Hand 5: winner=Seat2(+10) pot=510 actions=3
+Hand 6: winner=Seat2(+10) pot=510 actions=3
+Hand 7: winner=Seat2(+10) pot=510 actions=6
+Hand 8: winner=Seat2(+10) pot=510 actions=6
+Hand 9: winner=Seat2(+10) pot=510 actions=4
+Hand 10: winner=Seat2(+10) pot=510 actions=3
+Hand 11: winner=Seat2(+10) pot=510 actions=3
+Hand 12: winner=Seat2(+10) pot=510 actions=3
+Hand 13: winner=Seat2(+10) pot=510 actions=3
+Hand 14: winner=Seat2(+10) pot=510 actions=6
+Hand 15: winner=Seat2(+10) pot=510 actions=3
+Hand 16: winner=Seat2(+10) pot=510 actions=3
+Hand 17: winner=Seat2(+10) pot=510 actions=3
+Hand 18: winner=Seat2(+10) pot=510 actions=6
+Hand 19: winner=Seat2(+10) pot=510 actions=3
+Hand 20: winner=Seat2(+10) pot=510 actions=3
 === Simulation Summary ===
 Total hands: 20
 Average pot: 510.0
-Average actions per hand: 5.0
+Average actions per hand: 3.7
 ```
 
 9-player all-aggressive table:
@@ -286,15 +290,15 @@ node dist-cli/cli.js sim --players 9 --stacks 1000 --hands 5 --style 1:Aggressiv
 ```
 
 ```
-Hand 1: winner=Seat2(+3505), Seat4(+3505) pot=7010 actions=12
-Hand 2: winner=Seat6(+9000) pot=9000 actions=9
-Hand 3: winner=Seat8(+9000) pot=9000 actions=9
-Hand 4: winner=Seat9(+6005) pot=6005 actions=9
-Hand 5: winner=Seat9(+9000) pot=9000 actions=9
+Hand 1: winner=Seat7(+8000) pot=9000 actions=9
+Hand 2: winner=Seat7(+6010) pot=7010 actions=9
+Hand 3: winner=Seat3(+6005) pot=7005 actions=9
+Hand 4: winner=Seat2(+7000) pot=8000 actions=9
+Hand 5: winner=Seat8(+5005) pot=6005 actions=9
 === Simulation Summary ===
 Total hands: 5
-Average pot: 8003.0
-Average actions per hand: 9.6
+Average pot: 7404.0
+Average actions per hand: 9.0
 ```
 
 50 hands to verify chip conservation:
@@ -303,60 +307,60 @@ node dist-cli/cli.js sim --players 6 --hands 50
 ```
 
 ```
-Hand 1: winner=Seat1(+2505), Seat5(+2505) pot=5010 actions=8
-Hand 2: winner=Seat5(+4010) pot=4010 actions=8
-Hand 3: winner=Seat2(+4456) pot=4456 actions=11
-Hand 4: winner=Seat3(+4005) pot=4005 actions=6
-Hand 5: winner=Seat2(+3666) pot=3666 actions=7
-Hand 6: winner=Seat5(+3010) pot=3010 actions=6
-Hand 7: winner=Seat1(+5000) pot=5000 actions=7
-Hand 8: winner=Seat4(+2005) pot=2005 actions=9
-Hand 9: winner=Seat1(+2466) pot=2466 actions=10
-Hand 10: winner=Seat1(+2432) pot=2432 actions=9
-Hand 11: winner=Seat6(+2137) pot=2137 actions=8
-Hand 12: winner=Seat1(+4010) pot=4010 actions=6
-Hand 13: winner=Seat1(+3189) pot=3189 actions=9
-Hand 14: winner=Seat2(+3844) pot=3844 actions=8
-Hand 15: winner=Seat1(+4492) pot=4492 actions=9
-Hand 16: winner=Seat1(+4666) pot=4666 actions=7
-Hand 17: winner=Seat4(+2020) pot=2020 actions=11
-Hand 18: winner=Seat2(+2010) pot=2010 actions=6
-Hand 19: winner=Seat5(+4000) pot=4000 actions=9
-Hand 20: winner=Seat4(+3696) pot=3696 actions=10
-Hand 21: winner=Seat5(+3154) pot=3154 actions=11
-Hand 22: winner=Seat4(+1015) pot=1015 actions=8
-Hand 23: winner=Seat2(+4000) pot=4000 actions=7
-Hand 24: winner=Seat5(+3010) pot=3010 actions=7
-Hand 25: winner=Seat2(+4000) pot=4000 actions=6
-Hand 26: winner=Seat6(+4000) pot=4000 actions=6
-Hand 27: winner=Seat3(+4000) pot=4000 actions=6
-Hand 28: winner=Seat4(+3015) pot=3015 actions=6
-Hand 29: winner=Seat4(+1790) pot=1790 actions=9
-Hand 30: winner=Seat2(+2894) pot=2894 actions=7
-Hand 31: winner=Seat1(+4005) pot=4005 actions=6
-Hand 32: winner=Seat4(+2659) pot=2659 actions=10
-Hand 33: winner=Seat2(+2020) pot=2020 actions=9
-Hand 34: winner=Seat5(+3507) pot=3507 actions=8
-Hand 35: winner=Seat3(+5010) pot=5010 actions=8
-Hand 36: winner=Seat6(+3005) pot=3005 actions=6
-Hand 37: winner=Seat6(+5010) pot=5010 actions=7
-Hand 38: winner=Seat4(+3377) pot=3377 actions=9
-Hand 39: winner=Seat4(+5575) pot=5575 actions=9
-Hand 40: winner=Seat4(+2015) pot=2015 actions=7
-Hand 41: winner=Seat5(+3010) pot=3010 actions=6
-Hand 42: winner=Seat1(+4010) pot=4010 actions=6
-Hand 43: winner=Seat1(+4005) pot=4005 actions=6
-Hand 44: winner=Seat2(+2492) pot=2492 actions=12
-Hand 45: winner=Seat3(+3005) pot=3005 actions=9
-Hand 46: winner=Seat2(+3901) pot=3901 actions=7
-Hand 47: winner=Seat3(+4652) pot=4652 actions=9
-Hand 48: winner=Seat4(+4005) pot=4005 actions=7
-Hand 49: winner=Seat4(+3000) pot=3000 actions=8
-Hand 50: winner=Seat2(+3913) pot=3913 actions=7
+Hand 1: winner=Seat6(+3010) pot=4010 actions=7
+Hand 2: winner=Seat4(+1818) pot=2818 actions=13
+Hand 3: winner=Seat5(+1015) pot=2015 actions=7
+Hand 4: winner=Seat4(+4000) pot=5000 actions=7
+Hand 5: winner=Seat4(+3000) pot=4000 actions=6
+Hand 6: winner=Seat1(+1015) pot=2015 actions=10
+Hand 7: winner=Seat5(+1104) pot=2051 actions=9
+Hand 8: winner=Seat1(-728), Seat6(+2612) pot=3748 actions=8
+Hand 9: winner=Seat1(+966) pot=1966 actions=11
+Hand 10: winner=Seat3(+2898) pot=3898 actions=9
+Hand 11: winner=Seat5(+25) pot=1025 actions=7
+Hand 12: winner=Seat5(+3005) pot=4005 actions=6
+Hand 13: winner=Seat1(+2010) pot=3010 actions=9
+Hand 14: winner=Seat1(+4005) pot=5005 actions=7
+Hand 15: winner=Seat3(+3163) pot=4163 actions=7
+Hand 16: winner=Seat5(+2010) pot=3010 actions=6
+Hand 17: winner=Seat1(+4720) pot=5720 actions=13
+Hand 18: winner=Seat5(+4000) pot=5000 actions=7
+Hand 19: winner=Seat1(+2023) pot=3023 actions=10
+Hand 20: winner=Seat3(+3000) pot=4000 actions=6
+Hand 21: winner=Seat3(+2572) pot=3572 actions=8
+Hand 22: winner=Seat5(+1633) pot=2633 actions=10
+Hand 23: winner=Seat6(+1870) pot=2870 actions=12
+Hand 24: winner=Seat4(+1015) pot=2015 actions=6
+Hand 25: winner=Seat3(+3005) pot=4005 actions=6
+Hand 26: winner=Seat1(+1015) pot=2015 actions=6
+Hand 27: winner=Seat4(+3000) pot=4000 actions=6
+Hand 28: winner=Seat2(+4000) pot=5000 actions=6
+Hand 29: winner=Seat2(+1294) pot=1849 actions=11
+Hand 30: winner=Seat5(+3015) pot=4015 actions=11
+Hand 31: winner=Seat3(+2005) pot=3005 actions=6
+Hand 32: winner=Seat4(+2010) pot=3010 actions=6
+Hand 33: winner=Seat3(+1005) pot=2005 actions=6
+Hand 34: winner=Seat2(+3000) pot=4000 actions=8
+Hand 35: winner=Seat5(+1735), Seat6(-150) pot=3160 actions=7
+Hand 36: winner=Seat3(+2879) pot=3879 actions=11
+Hand 37: winner=Seat4(+1005) pot=2005 actions=7
+Hand 38: winner=Seat1(+660) pot=1215 actions=10
+Hand 39: winner=Seat5(+1015) pot=2015 actions=6
+Hand 40: winner=Seat3(+2005) pot=3005 actions=6
+Hand 41: winner=Seat6(+296) pot=1296 actions=7
+Hand 42: winner=Seat5(+1015) pot=2015 actions=6
+Hand 43: winner=Seat5(+512) pot=1009 actions=9
+Hand 44: winner=Seat1(+1015) pot=2015 actions=6
+Hand 45: winner=Seat2(+5000) pot=6000 actions=6
+Hand 46: winner=Seat2(+1554) pot=2554 actions=10
+Hand 47: winner=Seat5(+3010) pot=4010 actions=6
+Hand 48: winner=Seat5(+3015) pot=4015 actions=8
+Hand 49: winner=Seat4(+4174) pot=5174 actions=10
+Hand 50: winner=Seat6(+2783) pot=3783 actions=11
 === Simulation Summary ===
 Total hands: 50
-Average pot: 3463.6
-Average actions per hand: 7.9
+Average pot: 3212.5
+Average actions per hand: 8.0
 ```
 
 ---
