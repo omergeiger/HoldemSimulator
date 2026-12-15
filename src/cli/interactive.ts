@@ -24,7 +24,7 @@ import {
   captureActionSnapshot,
 } from '../engine/branchController.js';
 import {
-  formatGameState, formatActionLog, formatEquity, formatShowdown,
+  formatGameState, formatActionLog, formatEquity, formatShowdown, seatNo, parseSeatNo,
 } from './display.js';
 
 // ---------------------------------------------------------------------------
@@ -213,9 +213,9 @@ export function parseCommandInput(input: string): CommandParseResult | CommandPa
       if (!seatStr || !styleStr) {
         return { ok: false, message: 'Usage: style <seat> <Random|Passive|Aggressive|Nit>' };
       }
-      const seat = parseInt(seatStr, 10);
-      if (isNaN(seat)) {
-        return { ok: false, message: `Invalid seat index: "${seatStr}"` };
+      const seat = parseSeatNo(seatStr);
+      if (seat === null) {
+        return { ok: false, message: `Invalid seat: "${seatStr}" (seats are numbered from 1)` };
       }
       const styleNorm = styleStr.charAt(0).toUpperCase() + styleStr.slice(1).toLowerCase();
       if (!['Random', 'Passive', 'Aggressive', 'Nit'].includes(styleNorm)) {
@@ -249,9 +249,9 @@ export function parseCommandInput(input: string): CommandParseResult | CommandPa
       if (!seatStr || !cardsStr) {
         return { ok: false, message: 'Usage: setcards <seat> <c1>,<c2>  e.g. setcards 1 Ah,Kd' };
       }
-      const seat = parseInt(seatStr, 10);
-      if (isNaN(seat)) {
-        return { ok: false, message: `Invalid seat index: "${seatStr}"` };
+      const seat = parseSeatNo(seatStr);
+      if (seat === null) {
+        return { ok: false, message: `Invalid seat: "${seatStr}" (seats are numbered from 1)` };
       }
       const cards = cardsStr.split(',').map(c => c.trim()).filter(c => c.length > 0);
       if (cards.length !== 2) {
@@ -474,6 +474,13 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
     // First, check if it's a command
     const cmdResult = parseCommandInput(trimmed);
 
+    // A known command with bad arguments (e.g. "style 0 Nit"): show its own
+    // error instead of falling through to action parsing
+    if (!cmdResult.ok) {
+      process.stdout.write(`Error: ${cmdResult.message}\n`);
+      continue;
+    }
+
     if (cmdResult.ok && cmdResult.command.type !== 'unknown') {
       const cmd = cmdResult.command;
 
@@ -536,7 +543,7 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
               // Capture snapshot before action
               session.snapshots.push(captureActionSnapshot(session.state));
               session.state = applyAction(session.state, seat, action);
-              process.stdout.write(`Seat ${seat} (${style}): ${action.type}${action.minAmount ? ' ' + action.minAmount : ''}\n`);
+              process.stdout.write(`Seat ${seatNo(seat)} (${style}): ${action.type}${action.minAmount ? ' ' + action.minAmount : ''}\n`);
             }
           }
           printState();
@@ -550,7 +557,7 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
             equityPerPlayer: session.latestEquity,
             onAction: (action, newState) => {
               const seat = newState.actionLog[newState.actionLog.length - 1]?.seatIndex;
-              process.stdout.write(`  Seat ${seat}: ${action.type}${action.minAmount ? ' ' + action.minAmount : ''}\n`);
+              process.stdout.write(`  Seat ${seatNo(seat)}: ${action.type}${action.minAmount ? ' ' + action.minAmount : ''}\n`);
             },
           });
           session.state = finalState;
@@ -572,10 +579,10 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
 
         case 'style': {
           if (cmd.seat < 0 || cmd.seat >= config.players) {
-            process.stdout.write(`Invalid seat ${cmd.seat}. Valid seats: 0-${config.players - 1}\n`);
+            process.stdout.write(`Invalid seat ${seatNo(cmd.seat)}. Valid seats: 1-${config.players}\n`);
           } else {
             session.playerStyles[cmd.seat] = cmd.style;
-            process.stdout.write(`Seat ${cmd.seat} style set to ${cmd.style}\n`);
+            process.stdout.write(`Seat ${seatNo(cmd.seat)} style set to ${cmd.style}\n`);
           }
           break;
         }
@@ -590,7 +597,7 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
         case 'setcards': {
           const { seat, cards: cardStrs } = cmd;
           if (seat < 0 || seat >= config.players) {
-            process.stdout.write(`Invalid seat ${seat}. Valid seats: 0-${config.players - 1}\n`);
+            process.stdout.write(`Invalid seat ${seatNo(seat)}. Valid seats: 1-${config.players}\n`);
             break;
           }
           const c1 = parseCardStr(cardStrs[0]);
@@ -627,7 +634,7 @@ export async function runInteractiveSession(config: InteractiveConfig): Promise<
             };
           });
           session = { ...session, state: { ...session.state, players: newPlayers } };
-          process.stdout.write(`Seat ${seat} cards set to [${cardStrs[0]} ${cardStrs[1]}]\n`);
+          process.stdout.write(`Seat ${seatNo(seat)} cards set to [${cardStrs[0]} ${cardStrs[1]}]\n`);
           printState();
           break;
         }

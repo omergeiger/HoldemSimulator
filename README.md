@@ -58,8 +58,8 @@ CLI:
 npm run build:cli
 node dist-cli/cli.js equity --hero Ah,Ad --opponent Kh,Kd --samples 10000
 # Equity:
-#   Seat 0: 83.3%    (aces vs kings, about 82%; Monte Carlo, varies by about 1 point)
-#   Seat 1: 16.7%
+#   Seat 1: 83.3%    (aces vs kings, about 82%; Monte Carlo, varies by about 1 point)
+#   Seat 2: 16.7%
 node dist-cli/cli.js sim --hands 10
 node dist-cli/cli.js interactive
 ```

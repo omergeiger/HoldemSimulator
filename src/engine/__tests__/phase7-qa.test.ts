@@ -189,15 +189,16 @@ describe('Phase 7 - Unit: display helpers', () => {
   it('formatEquity formats each line as "  Seat N: X.X%"', () => {
     const equity = { 0: 0.6, 1: 0.4 };
     const output = formatEquity(equity);
-    expect(output).toContain('Seat 0: 60.0%');
-    expect(output).toContain('Seat 1: 40.0%');
+    // Seat indexes 0 and 1 are shown as seats 1 and 2
+    expect(output).toContain('Seat 1: 60.0%');
+    expect(output).toContain('Seat 2: 40.0%');
   });
 
   it('formatEquity percentages sum to 100% (within floating-point tolerance)', () => {
     const equity = { 0: 0.333, 1: 0.333, 2: 0.334 };
     const output = formatEquity(equity);
-    expect(output).toContain('Seat 0: 33.3%');
-    expect(output).toContain('Seat 2: 33.4%');
+    expect(output).toContain('Seat 1: 33.3%');
+    expect(output).toContain('Seat 3: 33.4%');
   });
 
   it('formatEquity uses 1 decimal place', () => {
@@ -268,7 +269,8 @@ describe('Phase 7 - Unit: argument parser', () => {
   });
 
   it('parses --style flag for sim subcommand', () => {
-    const result = parseArgs(['sim', '--style', '0:Nit,1:Aggressive']);
+    // Seat numbers from 1 on the command line, seat indexes from 0 inside
+    const result = parseArgs(['sim', '--style', '1:Nit,2:Aggressive']);
     expect(result).toMatchObject({
       subcommand: 'sim',
       styles: { 0: 'Nit', 1: 'Aggressive' },
@@ -443,11 +445,11 @@ describe('Phase 7 - Unit: interactive mode - action dispatch', () => {
     }
   });
 
-  it('"style 2 Aggressive" parses as style command for seat 2', () => {
+  it('"style 2 Aggressive" parses as style command for seat 2 (index 1)', () => {
     const result = parseCommandInput('style 2 Aggressive');
     expect(result.ok).toBe(true);
     if (result.ok && result.command.type === 'style') {
-      expect(result.command.seat).toBe(2);
+      expect(result.command.seat).toBe(1);
       expect(result.command.style).toBe('Aggressive');
     } else {
       expect((result as { ok: true; command: { type: string } }).command.type).toBe('style');

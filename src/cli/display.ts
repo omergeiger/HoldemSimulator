@@ -26,6 +26,28 @@ const SUIT_DISPLAY: Record<Suit, string> = {
   spades: 's',
 };
 
+// ---------------------------------------------------------------------------
+// Seat numbers
+// ---------------------------------------------------------------------------
+
+/**
+ * Seats are numbered from 1 for the user, as in the browser app. The engine
+ * counts from 0 (seatIndex); convert only when printing or parsing.
+ */
+export function seatNo(seatIndex: number): number {
+  return seatIndex + 1;
+}
+
+/**
+ * Parse a seat number typed by the user (1-based) into a seat index (0-based).
+ * Returns null if it is not a whole number of at least 1.
+ */
+export function parseSeatNo(s: string): number | null {
+  if (!/^\d+$/.test(s.trim())) return null;
+  const n = parseInt(s, 10);
+  return n >= 1 ? n - 1 : null;
+}
+
 export function formatCard(card: Card): string {
   return `${RANK_DISPLAY[card.rank]}${SUIT_DISPLAY[card.suit]}`;
 }
@@ -94,7 +116,7 @@ export function formatGameState(
     }
 
     lines.push(
-      `  Seat ${player.seatIndex} (${player.positionLabel})${heroMark}: ` +
+      `  Seat ${seatNo(player.seatIndex)} (${player.positionLabel})${heroMark}: ` +
       `stack=${player.stack} cards=${holeCardsStr}${foldedMark}${allInMark}${actingMark}`
     );
   }
@@ -145,10 +167,12 @@ export function formatActionLog(
       ? '[BRANCH] '
       : '';
     const equityStr = entry.equitySnapshot?.available
-      ? ` equity=${JSON.stringify(entry.equitySnapshot.equityBySeaf)}`
+      ? ` equity=${JSON.stringify(Object.fromEntries(
+          Object.entries(entry.equitySnapshot.equityBySeaf).map(([s, v]) => [seatNo(Number(s)), v])
+        ))}`
       : '';
     lines.push(
-      `  [${idx}] ${branchPrefix}Seat ${entry.seatIndex}: ` +
+      `  [${idx}] ${branchPrefix}Seat ${seatNo(entry.seatIndex)}: ` +
       `${entry.actionType}${entry.amount ? ' ' + entry.amount : ''} ` +
       `(pot=${entry.potAfter})${equityStr}`
     );
@@ -165,7 +189,7 @@ export function formatEquity(equityPerPlayer: Record<number, number>): string {
   const seats = Object.keys(equityPerPlayer).map(Number).sort((a, b) => a - b);
   for (const seat of seats) {
     const pct = (equityPerPlayer[seat] * 100).toFixed(1);
-    lines.push(`  Seat ${seat}: ${pct}%`);
+    lines.push(`  Seat ${seatNo(seat)}: ${pct}%`);
   }
   return lines.join('\n');
 }
@@ -187,7 +211,7 @@ export function formatShowdown(
       const c1 = formatCard(player.holeCards[0].card);
       const c2 = formatCard(player.holeCards[1].card);
       const heroMark = player.isHero ? ' [HERO]' : '';
-      lines.push(`  Seat ${player.seatIndex} (${player.positionLabel})${heroMark}: [${c1} ${c2}]`);
+      lines.push(`  Seat ${seatNo(player.seatIndex)} (${player.positionLabel})${heroMark}: [${c1} ${c2}]`);
     }
   }
 
@@ -200,7 +224,7 @@ export function formatShowdown(
   }
   const seats = Object.keys(bySeaf).map(Number).sort((a, b) => a - b);
   for (const seat of seats) {
-    lines.push(`  Seat ${seat} wins ${bySeaf[seat]}`);
+    lines.push(`  Seat ${seatNo(seat)} wins ${bySeaf[seat]}`);
   }
 
   lines.push('');
@@ -220,7 +244,7 @@ export function formatShowdown(
       stackStr = `${finalStack}`;
     }
 
-    lines.push(`  Seat ${player.seatIndex} (${player.positionLabel}): ${stackStr}`);
+    lines.push(`  Seat ${seatNo(player.seatIndex)} (${player.positionLabel}): ${stackStr}`);
   }
 
   return lines.join('\n');
@@ -242,7 +266,7 @@ export function formatSimHandResult(
     bySeaf[w.seatIndex] = (bySeaf[w.seatIndex] ?? 0) + w.potWon;
   }
   const seats = Object.keys(bySeaf).map(Number).sort((a, b) => a - b);
-  const winnerStr = seats.map(s => `Seat${s}(+${bySeaf[s]})`).join(', ');
+  const winnerStr = seats.map(s => `Seat${seatNo(s)}(+${bySeaf[s]})`).join(', ');
   return `Hand ${handNumber}: winner=${winnerStr} pot=${pot} actions=${actionCount}`;
 }
 
@@ -277,11 +301,11 @@ export function formatUsage(): string {
     '  --stacks <n>           Uniform stack size (default 1000)',
     '  --sb <n>               Small blind (default 5)',
     '  --bb <n>               Big blind (default 10)',
-    '  --dealer <seat>        Dealer seat index (default 0)',
-    '  --hero <seat>          Hero seat index (default 0)',
+    '  --dealer <seat>        Dealer seat number, from 1 (default 1)',
+    '  --hero <seat>          Hero seat number, from 1 (default 1)',
     '',
     'Options (sim only):',
-    '  --style <seat:style,...>  e.g. --style 0:Nit,1:Aggressive',
+    '  --style <seat:style,...>  e.g. --style 1:Nit,2:Aggressive',
     '  --hands <n>               Number of hands (default 1)',
     '  --seed <n>                RNG seed placeholder (reserved)',
     '',

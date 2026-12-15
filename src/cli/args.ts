@@ -7,6 +7,7 @@
  * Subcommands: interactive (default), sim, equity
  */
 
+import { parseSeatNo } from './display.js';
 import type { PlayerStyle } from '../engine/simulationStyles.js';
 
 // ---------------------------------------------------------------------------
@@ -24,6 +25,7 @@ export interface InteractiveConfig {
   stacks: number;
   sb: number;
   bb: number;
+  /** Seat indexes, 0-based (the user types seat numbers from 1). */
   dealer: number;
   hero: number;
   fullinfo?: boolean;
@@ -37,6 +39,7 @@ export interface SimConfig {
   stacks: number;
   sb: number;
   bb: number;
+  /** Seat indexes, 0-based (the user types seat numbers from 1). */
   dealer: number;
   hero: number;
   styles: Record<number, PlayerStyle>;
@@ -145,9 +148,9 @@ function buildInteractiveConfig(argv: string[]): InteractiveConfig | ParseError 
       const spec = argv[i + 1] ?? '';
       for (const pair of spec.split(',')) {
         const [seatStr, styleStr] = pair.split(':');
-        const seat = parseInt10(seatStr ?? '');
+        const seat = parseSeatNo(seatStr ?? '');
         const style = parseStyle(styleStr ?? '');
-        if (seat === null) return { ok: false, message: `--style: invalid seat index "${seatStr}"` };
+        if (seat === null) return { ok: false, message: `--style: invalid seat "${seatStr}" (seats are numbered from 1)` };
         if (!style) return { ok: false, message: `--style: invalid style "${styleStr}". Valid: Random, Passive, Aggressive, Nit` };
         result.styles![seat] = style;
       }
@@ -155,11 +158,11 @@ function buildInteractiveConfig(argv: string[]): InteractiveConfig | ParseError 
     } else if (arg === '--cards') {
       const spec = argv[i + 1] ?? '';
       const colonIdx = spec.indexOf(':');
-      if (colonIdx === -1) return { ok: false, message: '--cards format: --cards <seat>:<c1>,<c2>  e.g. --cards 0:Ah,Kd' };
-      const seat = parseInt10(spec.slice(0, colonIdx));
-      if (seat === null) return { ok: false, message: `--cards: invalid seat index "${spec.slice(0, colonIdx)}"` };
+      if (colonIdx === -1) return { ok: false, message: '--cards format: --cards <seat>:<c1>,<c2>  e.g. --cards 1:Ah,Kd' };
+      const seat = parseSeatNo(spec.slice(0, colonIdx));
+      if (seat === null) return { ok: false, message: `--cards: invalid seat "${spec.slice(0, colonIdx)}" (seats are numbered from 1)` };
       const cards = parseCards(spec.slice(colonIdx + 1));
-      if (cards.length !== 2) return { ok: false, message: `--cards seat ${seat}: must specify exactly 2 cards` };
+      if (cards.length !== 2) return { ok: false, message: `--cards seat ${seat + 1}: must specify exactly 2 cards` };
       result.cards![seat] = cards;
       i++;
     }
@@ -214,9 +217,9 @@ function buildSimConfig(argv: string[]): SimConfig | ParseError {
       const pairs = spec.split(',');
       for (const pair of pairs) {
         const [seatStr, styleStr] = pair.split(':');
-        const seat = parseInt10(seatStr ?? '');
+        const seat = parseSeatNo(seatStr ?? '');
         const style = parseStyle(styleStr ?? '');
-        if (seat === null) return { ok: false, message: `--style: invalid seat index "${seatStr}"` };
+        if (seat === null) return { ok: false, message: `--style: invalid seat "${seatStr}" (seats are numbered from 1)` };
         if (!style) return { ok: false, message: `--style: invalid style "${styleStr}". Valid: Random, Passive, Aggressive, Nit` };
         result.styles[seat] = style;
       }
@@ -300,13 +303,13 @@ function applyCommonFlags(
       target.bb = val;
       i++;
     } else if (arg === '--dealer') {
-      const val = parseInt10(argv[i + 1] ?? '');
-      if (val === null || val < 0) return { ok: false, message: '--dealer must be a non-negative integer' };
+      const val = parseSeatNo(argv[i + 1] ?? '');
+      if (val === null) return { ok: false, message: '--dealer must be a seat number, from 1' };
       target.dealer = val;
       i++;
     } else if (arg === '--hero') {
-      const val = parseInt10(argv[i + 1] ?? '');
-      if (val === null || val < 0) return { ok: false, message: '--hero must be a non-negative integer' };
+      const val = parseSeatNo(argv[i + 1] ?? '');
+      if (val === null) return { ok: false, message: '--hero must be a seat number, from 1' };
       target.hero = val;
       i++;
     }

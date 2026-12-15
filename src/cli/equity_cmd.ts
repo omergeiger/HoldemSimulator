@@ -128,7 +128,7 @@ function buildEquityGameState(
     players.push({
       seatIndex: seat,
       stack: 1000,
-      positionLabel: seat === 0 ? 'BTN' : `Seat${seat}`,
+      positionLabel: seat === 0 ? 'BTN' : `Seat${seat + 1}`,
       isHero,
       holeCards,
       folded: false,
