@@ -94,9 +94,10 @@ integration, CLI).
 Python port of the CLI, taken through 12 SA review rounds. It is not
 implemented.
 
-This project is an ancestor of the
-[Adaptable Agent Team](https://github.com/omergeiger/adaptable-agent-team),
-and pairs with
+The flow was defined by hand, not generated: an alternative to the role
+teams that the `/adapt` wizard of
+[Adaptable Agent Team](https://github.com/omergeiger/adaptable-agent-team)
+creates. This project pairs with
 [agentic-poker-assistant](https://github.com/omergeiger/agentic-poker-assistant).
 
 ## Status
