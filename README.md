@@ -29,7 +29,7 @@ The CLI runs on the same engine:
   seat, optional fixed hole cards; enter actions yourself or let a style act.
 - **Branching:** pick any entry in the action log, replace that action and
   continue from there, then return to the original line. The current hand is
-  saved in session storage and restored on reload (see Known issues).
+  saved in session storage and restored on reload.
 - **CLI:** `equity`, `sim` (headless hands) and `interactive` (a REPL)
   subcommands. Details: [`src/cli/README.md`](src/cli/README.md).
 
@@ -67,7 +67,7 @@ node dist-cli/cli.js interactive
 Checks:
 
 ```bash
-npm test -- --run    # vitest, 364 tests
+npm test -- --run    # vitest, 366 tests
 npm run lint
 npm run build        # type-check and production build to dist/
 ```
@@ -103,11 +103,6 @@ and pairs with
 
 Working tool. The browser app and the CLI run end to end; the Python v2 port
 is a PRD only.
-
-Known issues, to be fixed:
-
-- A page reload restores the hand one action back (the state before the
-  last action), while the action log shows every action.
 
 Hand evaluation uses [pokersolver](https://github.com/goldfire/pokersolver) (MIT).
 

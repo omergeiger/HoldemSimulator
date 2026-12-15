@@ -309,3 +309,70 @@ describe('sessionStorageManager', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Reload restores the state after the latest action
+// ---------------------------------------------------------------------------
+
+describe('reload restores the latest action', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(store)) {
+      delete store[key];
+    }
+  });
+
+  // Plays preflop like the app does: a pre-action snapshot before every action.
+  async function playAndSave(withCurrentSnapshot: boolean) {
+    const { initializeGame, applyAction } = await import('../gameEngine.js');
+    const { getLegalActions } = await import('../actionValidator.js');
+    const { captureActionSnapshot, captureCardState } = await import('../branchController.js');
+    const { reconstructGameState } = await import('../sessionStorageManager.js');
+
+    const config = makeConfig();
+    let state = initializeGame({
+      playerCount: 3, stacks: [1000, 1000, 1000], smallBlind: 5, bigBlind: 10,
+      dealerSeatIndex: 0, heroSeatIndex: 0,
+    });
+    const snapshots: ActionSnapshot[] = [];
+    // First to act raises, the next player calls
+    for (const type of ['raise', 'call'] as const) {
+      snapshots.push(captureActionSnapshot(state));
+      const action = getLegalActions(state).find(a => a.type === type)!;
+      state = applyAction(state, state.players[state.actingPlayerIndex!].seatIndex, action);
+    }
+
+    saveSession({
+      config,
+      actionLog: state.actionLog,
+      actionSnapshots: snapshots,
+      streetBoundaries: { preflop: 0 } as Record<import('../types.js').Street, number>,
+      originalCardState: captureCardState(state),
+      branchPointIndex: null,
+      branchCardState: null,
+      originalActionLog: null,
+      isBranched: false,
+      mode: 'playing',
+      winners: [],
+      currentSnapshot: withCurrentSnapshot ? captureActionSnapshot(state) : undefined,
+    });
+    const loaded = loadSession()!;
+    const restored = reconstructGameState(loaded, loaded.originalCardState!);
+    return { live: state, restored };
+  }
+
+  it('restores stacks, bets and the player to act after the last action', async () => {
+    const { live, restored } = await playAndSave(true);
+    expect(restored.actionLog).toHaveLength(live.actionLog.length);
+    expect(restored.players.map(p => p.stack)).toEqual(live.players.map(p => p.stack));
+    expect(restored.bettingRound.betsBySeaf).toEqual(live.bettingRound.betsBySeaf);
+    expect(restored.bettingRound.currentBet).toBe(live.bettingRound.currentBet);
+    expect(restored.actingPlayerIndex).toBe(live.actingPlayerIndex);
+    expect(restored.street).toBe(live.street);
+  });
+
+  it('a session saved without the current snapshot still loads (one action back)', async () => {
+    const { live, restored } = await playAndSave(false);
+    expect(restored.actionLog).toHaveLength(live.actionLog.length);
+    expect(restored.players.map(p => p.stack)).not.toEqual(live.players.map(p => p.stack));
+  });
+});

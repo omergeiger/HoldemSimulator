@@ -249,6 +249,7 @@ export function useGameState(): GameStateManager {
       originalActionLog: bs.originalActionLog.length > 0 ? bs.originalActionLog : null,
       originalEndSnapshot: bs.originalEndSnapshot ?? null,
       originalSnapshots: bs.originalSnapshots ?? [],
+      currentSnapshot: captureActionSnapshot(gameState),
       isBranched: bs.branched,
       mode: modeRef.current,
       winners: winnersRef.current,

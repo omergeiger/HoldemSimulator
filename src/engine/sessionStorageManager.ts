@@ -7,6 +7,7 @@
  * - Setup parameters (SetupConfig-compatible)
  * - Full action log (including equity snapshots)
  * - Per-action snapshots array
+ * - Current snapshot (state after the latest action; what a reload restores)
  * - Original line card state snapshot (if branched or even before branching for restore)
  * - Branch point index (if branched)
  * - Branch card state snapshot (if branched)
@@ -52,6 +53,7 @@ interface SerializedSession {
   originalActionLog: SerializedActionLogEntry[] | null;
   originalEndSnapshot?: object | null;
   originalSnapshots?: object[];
+  currentSnapshot?: object | null;
   isBranched: boolean;
   mode: string; // 'setup' | 'playing' | 'showdown'
   winners: Array<{ seatIndex: number; potWon: number }>;
@@ -132,6 +134,11 @@ export interface SessionData {
   /** Optional: end state and snapshots of the original line while branched. */
   originalEndSnapshot?: ActionSnapshot | null;
   originalSnapshots?: ActionSnapshot[];
+  /**
+   * Optional: the game state after the latest action. The per-action
+   * snapshots are taken before each action, so this is what a reload restores.
+   */
+  currentSnapshot?: ActionSnapshot | null;
   isBranched: boolean;
   mode: string;
   winners: Array<{ seatIndex: number; potWon: number }>;
@@ -168,6 +175,7 @@ export function saveSession(data: SessionData): void {
         : null,
       originalEndSnapshot: data.originalEndSnapshot ?? null,
       originalSnapshots: data.originalSnapshots ?? [],
+      currentSnapshot: data.currentSnapshot ?? null,
       isBranched: data.isBranched,
       mode: data.mode,
       winners: [...data.winners],
@@ -236,6 +244,9 @@ export function loadSession(): SessionData | null {
         ? deserializeActionSnapshot(parsed.originalEndSnapshot)
         : null,
       originalSnapshots: (parsed.originalSnapshots ?? []).map(deserializeActionSnapshot),
+      currentSnapshot: parsed.currentSnapshot
+        ? deserializeActionSnapshot(parsed.currentSnapshot)
+        : null,
       isBranched: parsed.isBranched ?? false,
       mode: parsed.mode ?? 'setup',
       winners: [...(parsed.winners ?? [])],
@@ -297,9 +308,14 @@ export function reconstructGameState(
   // Restore the action log
   state.actionLog = [...data.actionLog];
 
-  // If we have snapshots, apply the last one to restore terminal game state
-  if (data.actionSnapshots.length > 0) {
-    const lastSnap = data.actionSnapshots[data.actionSnapshots.length - 1];
+  // Restore the state after the latest action. Sessions saved before
+  // currentSnapshot existed fall back to the last pre-action snapshot.
+  const lastSnap =
+    data.currentSnapshot ??
+    (data.actionSnapshots.length > 0
+      ? data.actionSnapshots[data.actionSnapshots.length - 1]
+      : null);
+  if (lastSnap) {
     // Restore player states
     for (const p of state.players) {
       if (lastSnap.stacks[p.seatIndex] !== undefined) {
