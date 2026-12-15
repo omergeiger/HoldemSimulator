@@ -39,6 +39,30 @@ export interface SimError {
 }
 
 // ---------------------------------------------------------------------------
+// Net result per seat
+// ---------------------------------------------------------------------------
+
+/**
+ * Net result of a finished hand per seat: stack after the hand (the engine
+ * does not add winnings to stacks) plus chips won, minus the starting stack.
+ */
+export function computeNetBySeat(
+  initialStacks: number[],
+  players: Array<{ seatIndex: number; stack: number }>,
+  winners: Array<{ seatIndex: number; potWon: number }>
+): Record<number, number> {
+  const wonBySeat: Record<number, number> = {};
+  for (const w of winners) {
+    wonBySeat[w.seatIndex] = (wonBySeat[w.seatIndex] ?? 0) + w.potWon;
+  }
+  const netBySeat: Record<number, number> = {};
+  for (const p of players) {
+    netBySeat[p.seatIndex] = p.stack + (wonBySeat[p.seatIndex] ?? 0) - initialStacks[p.seatIndex];
+  }
+  return netBySeat;
+}
+
+// ---------------------------------------------------------------------------
 // Main sim handler
 // ---------------------------------------------------------------------------
 
@@ -106,16 +130,7 @@ export function runSimCommand(config: SimConfig): SimResult | SimError {
     const betsTotal = Object.values(endState.bettingRound.betsBySeaf).reduce((s: number, v: number) => s + v, 0);
     const balanced = Math.abs(stacksTotal + potTotal + betsTotal - totalInitialChips) <= 1; // allow 1 chip rounding
 
-    // Net per seat: stack after the hand (winnings are not added to stacks
-    // by the engine) plus chips won, minus the starting stack
-    const wonBySeat: Record<number, number> = {};
-    for (const w of winners) {
-      wonBySeat[w.seatIndex] = (wonBySeat[w.seatIndex] ?? 0) + w.potWon;
-    }
-    const netBySeat: Record<number, number> = {};
-    for (const p of endState.players) {
-      netBySeat[p.seatIndex] = p.stack + (wonBySeat[p.seatIndex] ?? 0) - initialStacks[p.seatIndex];
-    }
+    const netBySeat = computeNetBySeat(initialStacks, endState.players, winners);
 
     const handResult: SimHandResult = {
       handNumber: handNum,
